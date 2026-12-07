@@ -38,9 +38,9 @@ lint:
 format:
     uv run ruff format .
 
-# Run pyright type checker
+# Run ty type checker
 typecheck:
-    uv run pyright
+    uv run ty check src/
 
 # Build python package
 build:

@@ -21,7 +21,7 @@ Day-to-day commands:
 ```bash
 just test          # full test suite
 just lint          # ruff
-just typecheck     # pyright
+just typecheck     # ty
 just docs          # regenerate docs/*.md from source
 ```
 
@@ -43,7 +43,7 @@ To pick up a newer OpenAPI schema, run `just download-schema`. This pulls the la
 ## Conventions
 
 - `ruff` handles formatting and lint rules; the configuration lives in `pyproject.toml`.
-- `pyright` runs in strict mode against `src/`. Tests have a narrower config in the same file.
+- `ty` type-checks `src/`. The `[tool.pyright]` section stays for editors that use pyright.
 - Write docstrings in plain markdown with backticks for code references. Do not use Sphinx directives such as `:meth:` or `:param:`. They leak as raw text into the generated reference.
 - Write comments to explain why, not what. Well-named identifiers already say what the code does.
 

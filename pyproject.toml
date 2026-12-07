@@ -40,7 +40,7 @@ Repository = "https://github.com/soniox/soniox-python"
 [project.optional-dependencies]
 dev = [
     "ruff>=0.0.0",
-    "pyright>=1.1.409",
+    "ty>=0.0.89",
     "griffe>=1.15.0",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23",
