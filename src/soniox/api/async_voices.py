@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
@@ -86,8 +87,8 @@ class AsyncVoicesAPI:
         gender: TtsVoiceGender | None = None,
         age: TtsVoiceAge | None = None,
         accent: str | None = None,
-        use_case: list[str] | None = None,
-        style: list[str] | None = None,
+        use_case: builtins.list[str] | None = None,
+        style: builtins.list[str] | None = None,
         limit: int = 100,
         cursor: str | None = None,
     ) -> GetSharedVoicesResponse:
@@ -133,8 +134,8 @@ class AsyncVoicesAPI:
         gender: TtsVoiceGender | None = None,
         age: TtsVoiceAge | None = None,
         accent: str | None = None,
-        use_case: list[str] | None = None,
-        style: list[str] | None = None,
+        use_case: builtins.list[str] | None = None,
+        style: builtins.list[str] | None = None,
         limit: int = 100,
     ) -> AsyncGenerator[TtsVoiceDetails, None]:
         """

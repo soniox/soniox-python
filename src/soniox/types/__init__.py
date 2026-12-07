@@ -47,7 +47,7 @@ from .api import (
     GetVoicesCountResponse,
     GetVoicesPayload,
     GetVoicesResponse,
-    Language,  # pyright: ignore[reportDeprecated]
+    Language,  # pyright: ignore[reportDeprecated]  # ty: ignore[deprecated]
     LanguageCode,
     Model,
     OrganizationProjectEntry,
