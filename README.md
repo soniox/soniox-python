@@ -31,7 +31,7 @@ Every endpoint can come from the environment too, so a client can be pointed at 
 | `SONIOX_TTS_API_URL` | `tts_api_base_url` | `https://tts-rt.soniox.com` |
 | `SONIOX_TTS_WS_URL` | `tts_websocket_base_url` | `wss://tts-rt.soniox.com/tts-websocket` |
 
-> **Avoid Python 3.13.6** - it has a regression in `ssl` that hangs realtime STT/TTS (CPython issue [#137583](https://github.com/python/cpython/issues/137583)). Use any other 3.10-3.13.x.
+> **Avoid Python 3.13.6** - it has a regression in `ssl` that hangs realtime STT/TTS (CPython issue [#137583](https://github.com/python/cpython/issues/137583)). Use any other 3.11-3.14.x.
 
 ## Quick run (STT + TTS, REST + realtime)
 

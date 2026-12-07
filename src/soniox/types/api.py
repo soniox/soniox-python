@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Any, Literal, TypeAlias, cast
+from typing import Annotated, Any, Literal, Self, TypeAlias, cast
 
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing_extensions import Self, deprecated
+from typing_extensions import deprecated
 
 from .common import Token
 

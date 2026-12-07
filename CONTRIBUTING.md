@@ -14,7 +14,7 @@ cd soniox-python
 uv sync --extra dev
 ```
 
-> Python 3.13.6 has a regression in the `ssl` module that hangs realtime WebSocket sessions ([CPython #137583](https://github.com/python/cpython/issues/137583)). For local development, use Python 3.10 through 3.12, or 3.13.5 / 3.13.7 and later.
+> Python 3.13.6 has a regression in the `ssl` module that hangs realtime WebSocket sessions ([CPython #137583](https://github.com/python/cpython/issues/137583)). For local development, use Python 3.11 or 3.12, or 3.13.5 / 3.13.7 and later.
 
 Day-to-day commands:
 

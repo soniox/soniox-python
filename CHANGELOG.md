@@ -65,6 +65,8 @@ Examples:
 
 ### Changed
 
+- Python 3.11 is now the minimum version. Python 3.10 reached end of life in October 2026.
+
 ### Deprecated
 
 ### Fixed

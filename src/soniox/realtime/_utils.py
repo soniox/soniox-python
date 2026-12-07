@@ -116,7 +116,7 @@ class KeepaliveTask:
                     timeout=self._interval,
                 )
                 break
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             try:
                 await self._callback()

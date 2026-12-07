@@ -3,10 +3,9 @@ from __future__ import annotations
 import json
 from base64 import b64decode
 from enum import Enum
-from typing import get_args
+from typing import Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from typing_extensions import Self
 
 from .api import (
     LanguageCode,
