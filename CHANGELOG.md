@@ -66,6 +66,9 @@ Examples:
 ### Changed
 
 - Python 3.11 is now the minimum version. Python 3.10 reached end of life in October 2026.
+- `websockets` 14.0 is now the minimum version. Earlier versions do not accept
+  the `additional_headers` argument the SDK uses to put the API key on the
+  WebSocket handshake.
 
 ### Deprecated
 

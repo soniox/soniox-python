@@ -563,7 +563,7 @@ requires-dist = [
     { name = "respx", marker = "extra == 'dev'", specifier = ">=0.21.1" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.0.0" },
     { name = "ty", marker = "extra == 'dev'", specifier = ">=0.0.89" },
-    { name = "websockets", specifier = ">11.0" },
+    { name = "websockets", specifier = ">=14.0" },
 ]
 provides-extras = ["dev"]
 
