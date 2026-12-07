@@ -74,6 +74,10 @@ Examples:
 
 ### Fixed
 
+- A realtime STT stream that drops while your connection limit is full is now
+  continued. The reconnect dial read the server's 429 as a refusal and ended
+  the stream; it waits and dials again.
+
 ### Removed
 
 ---

@@ -238,6 +238,26 @@ def test_a_way_in_that_is_restarting_is_dialled_again(client: SonioxClient) -> N
     assert [event.type for event in received] == ["reconnected", None]
 
 
+def test_a_dial_over_the_limit_is_dialled_again(client: SonioxClient) -> None:
+    """A 429 says the limit is full now, not that this stream is over."""
+    dropped, resumed = MockWebSocket(), MockWebSocket()
+    dropped.push_recv(RECONNECT)
+    dropped.push_recv_error(ConnectionClosed(None, None))
+    resumed.push_recv({"type": "reconnected", "reconnect_token": "token-2", "last_request": 1})
+    resumed.push_recv({"finished": True})
+    resumed.close_after_recv()
+    over_limit = InvalidStatus(Response(429, "Too Many Requests", Headers()))
+
+    with (
+        patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, over_limit, resumed]),
+        patch("soniox.realtime.stt.time.sleep"),
+    ):
+        with client.realtime.stt.connect(config=CONFIG) as session:
+            received = list(session.receive_events())
+
+    assert [event.type for event in received] == ["reconnected", None]
+
+
 def test_a_dial_that_is_never_answered_is_let_go(client: SonioxClient) -> None:
     """Three unanswered dials must not leave three connections open.
 
@@ -1054,6 +1074,30 @@ async def test_a_reconnect_refused_at_the_handshake_says_why_async(
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             with pytest.raises(SonioxRealtimeError, match="HTTP 401"):
                 [event async for event in session.receive_events()]
+
+
+async def test_a_dial_over_the_limit_is_dialled_again_async(
+    async_client: AsyncSonioxClient,
+) -> None:
+    dropped, resumed = AsyncMockWebSocket(), AsyncMockWebSocket()
+    dropped.push_recv(RECONNECT)
+    dropped.push_recv_error(ConnectionClosed(None, None))
+    resumed.push_recv({"type": "reconnected", "reconnect_token": "token-2", "last_request": 1})
+    resumed.push_recv({"finished": True})
+    resumed.close_after_recv()
+    over_limit = InvalidStatus(Response(429, "Too Many Requests", Headers()))
+
+    with (
+        patch(
+            "soniox.realtime.async_stt.async_ws_connect",
+            side_effect=[dropped, over_limit, resumed],
+        ),
+        patch("soniox.realtime.async_stt.asyncio.sleep"),
+    ):
+        async with async_client.realtime.stt.connect(config=CONFIG) as session:
+            received = [event async for event in session.receive_events()]
+
+    assert [event.type for event in received] == ["reconnected", None]
 
 
 async def test_sending_after_the_stream_has_ended_raises_async(

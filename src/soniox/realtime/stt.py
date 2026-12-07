@@ -699,9 +699,16 @@ class RealtimeSTTSession:
                 )
             )
         except (OSError, TimeoutError, WebSocketException) as exc:
-            if isinstance(exc, InvalidStatus) and exc.response.status_code < 500:
-                # A 5xx is the way in being down, not a refusal, so that one
-                # is tried again. `InvalidStatus` subclasses `InvalidHandshake`.
+            if (
+                isinstance(exc, InvalidStatus)
+                and exc.response.status_code < 500
+                and exc.response.status_code != 429
+            ):
+                # A refusal is an answer, not a lost connection: there is
+                # nothing here to dial again for. A 5xx is the server failing
+                # and a 429 is a limit that is full right now, so both get
+                # another attempt. `InvalidStatus` subclasses `InvalidHandshake`.
+                # docs: api-reference/stt/websocket-api.mdx#429
                 self._over = Ending.ENDED
                 raise SonioxRealtimeError(f"The stream could not be continued: {exc}") from exc
             if ws is not None:
