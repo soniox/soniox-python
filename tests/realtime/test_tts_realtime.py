@@ -41,7 +41,7 @@ def _config(stream_id: str = "s1") -> RealtimeTTSConfig:
 
 
 def _patch_sync_tts_ws(ws: MockWebSocket):
-    return patch("soniox.realtime.tts.sync_ws_connect", return_value=ws)
+    return patch("soniox.realtime.tts.sync_connect", return_value=ws)
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +68,7 @@ def test_connect_sends_config_on_enter(client: SonioxClient) -> None:
 
 def test_connect_raises_realtime_error_on_ws_failure(client: SonioxClient) -> None:
     """Failures in the underlying ws connect surface as SonioxRealtimeError."""
-    with patch("soniox.realtime.tts.sync_ws_connect", side_effect=ConnectionError("boom")):
+    with patch("soniox.realtime.tts.sync_connect", side_effect=ConnectionError("boom")):
         with pytest.raises(SonioxRealtimeError, match="Failed to start"):
             with client.realtime.tts.connect(config=_config()):
                 pass
@@ -78,58 +78,43 @@ def test_connect_default_uses_default_open_timeout(client: SonioxClient) -> None
     ws = MockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.tts.sync_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.tts.sync_connect", return_value=ws) as mock_connect:
         with client.realtime.tts.connect(config=_config()):
             pass
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.tts_websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 10.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.tts_websocket_base_url, API_KEY, 10.0)
 
 
 def test_connect_passes_connect_timeout(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.tts.sync_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.tts.sync_connect", return_value=ws) as mock_connect:
         with client.realtime.tts.connect(config=_config(), connect_timeout_sec=5.0):
             pass
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.tts_websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 5.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.tts_websocket_base_url, API_KEY, 5.0)
 
 
 def test_multiplexed_connect_passes_connect_timeout(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.tts.sync_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.tts.sync_connect", return_value=ws) as mock_connect:
         with client.realtime.tts.connect_multi_stream(connect_timeout_sec=4.0):
             pass
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.tts_websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 4.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.tts_websocket_base_url, API_KEY, 4.0)
 
 
 def test_connect_timeout_maps_to_realtime_error() -> None:
     client = SonioxClient(api_key="test_key")
 
     with patch(
-        "soniox.realtime.tts.sync_ws_connect",
+        "soniox.realtime.tts.sync_connect",
         side_effect=TimeoutError("timed out"),
     ):
         with pytest.raises(SonioxRealtimeError, match="Connection timed out"):
@@ -141,7 +126,7 @@ def test_multiplexed_connect_timeout_maps_to_realtime_error() -> None:
     client = SonioxClient(api_key="test_key")
 
     with patch(
-        "soniox.realtime.tts.sync_ws_connect",
+        "soniox.realtime.tts.sync_connect",
         side_effect=TimeoutError("timed out"),
     ):
         with pytest.raises(SonioxRealtimeError, match="Connection timed out"):
@@ -501,7 +486,7 @@ def test_multiplexed_connect_does_not_send_until_open_stream(client: SonioxClien
 
 
 def test_multiplexed_connect_wraps_ws_failure(client: SonioxClient) -> None:
-    with patch("soniox.realtime.tts.sync_ws_connect", side_effect=ConnectionError("nope")):
+    with patch("soniox.realtime.tts.sync_connect", side_effect=ConnectionError("nope")):
         with pytest.raises(SonioxRealtimeError, match="Failed to start"):
             with client.realtime.tts.connect_multi_stream():
                 pass

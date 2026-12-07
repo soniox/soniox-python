@@ -159,7 +159,7 @@ SPELLINGS: tuple[tuple[str, str], ...] = (
     ("await ", ""),
     ("async with", "with"),
     ("asyncio.sleep", "time.sleep"),
-    ("async_ws_connect", "sync_ws_connect"),
+    ("async_connect", "sync_connect"),
     ("ws.transport.abort()", "ws.close_socket()"),
     # The async half has no thread to race, so it takes no lock to read the
     # ping log; the sync half must.

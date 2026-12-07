@@ -22,6 +22,7 @@ from websockets.http11 import Response
 
 from soniox.client import AsyncSonioxClient, SonioxClient
 from soniox.errors import SonioxRealtimeError
+from soniox.realtime._transport import HandshakeRejectedError
 from soniox.realtime._reconnect import (
     MAX_RESUMES_WITHOUT_A_FRAME,
     Ending,
@@ -145,7 +146,7 @@ def test_a_dropped_connection_continues_the_stream_and_resends(client: SonioxCli
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.send_byte_chunk(b"first")
             session.send_byte_chunk(b"second")
@@ -172,7 +173,7 @@ def test_the_caller_is_told_the_stream_dropped_and_came_back(client: SonioxClien
     resumed.push_recv({"type": "reconnected", "reconnect_token": "token-2", "last_request": 0})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             event = session.receive_event()
 
@@ -193,7 +194,7 @@ def test_a_refused_reconnect_says_why(client: SonioxClient) -> None:
         }
     )
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, refusing]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, refusing]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             with pytest.raises(SonioxRealtimeError, match="The stream has ended"):
                 list(session.receive_events())
@@ -206,9 +207,9 @@ def test_a_reconnect_refused_at_the_handshake_says_why(client: SonioxClient) -> 
     dropped = MockWebSocket()
     dropped.push_recv(RECONNECT)
     dropped.push_recv_error(ConnectionClosed(None, None))
-    refusal = InvalidStatus(Response(401, "Unauthorized", Headers()))
+    refusal = HandshakeRejectedError(401, "server rejected WebSocket connection: HTTP 401")
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, refusal]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, refusal]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             with pytest.raises(SonioxRealtimeError, match="HTTP 401"):
                 list(session.receive_events())
@@ -229,7 +230,7 @@ def test_a_way_in_that_is_restarting_is_dialled_again(client: SonioxClient) -> N
     busy = InvalidStatus(Response(503, "Service Unavailable", Headers()))
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, busy, resumed]),
+        patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, busy, resumed]),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
@@ -246,10 +247,10 @@ def test_a_dial_over_the_limit_is_dialled_again(client: SonioxClient) -> None:
     resumed.push_recv({"type": "reconnected", "reconnect_token": "token-2", "last_request": 1})
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
-    over_limit = InvalidStatus(Response(429, "Too Many Requests", Headers()))
+    over_limit = HandshakeRejectedError(429, "server rejected WebSocket connection: HTTP 429")
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, over_limit, resumed]),
+        patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, over_limit, resumed]),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
@@ -280,7 +281,7 @@ def test_a_dial_that_is_never_answered_is_let_go(client: SonioxClient) -> None:
         return silent
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial),
+        patch("soniox.realtime.stt.sync_connect", side_effect=dial),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=config) as session:
@@ -310,7 +311,7 @@ def test_the_stream_is_not_taken_from_the_connection_that_has_it(
     )
     ws.close_after_recv()  # The server has already left this connection behind.
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             received = list(session.receive_events())
 
@@ -331,7 +332,7 @@ def test_the_wait_for_a_pong_starts_when_the_stream_does(client: SonioxClient) -
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             state = session._reconnect  # pyright: ignore[reportPrivateUsage]
             assert state is not None
@@ -357,7 +358,7 @@ def test_a_terminal_frame_ends_the_stream_whatever_its_number(
         ws.push_recv(terminal)
         ws.close_after_recv()
 
-        with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]):
+        with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]):
             with client.realtime.stt.connect(config=CONFIG) as session:
                 received = list(session.receive_events())
 
@@ -378,7 +379,7 @@ def test_an_error_code_of_zero_is_not_an_error(client: SonioxClient) -> None:
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             received = list(session.receive_events())
 
@@ -402,7 +403,7 @@ def test_a_close_with_no_terminal_frame_takes_the_stream_over(client: SonioxClie
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             received = list(session.receive_events())
 
@@ -416,7 +417,7 @@ def test_a_stream_the_server_offered_no_reconnect_for_just_ends(client: SonioxCl
     ws.push_recv(_tokens("one", 1))
     ws.push_recv_error(ConnectionClosed(None, None))
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             received = list(session.receive_events())
 
@@ -438,7 +439,7 @@ def test_the_stream_is_continued_after_the_end_of_audio(client: SonioxClient) ->
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.finish()
             received = list(session.receive_events())
@@ -457,7 +458,7 @@ def test_the_stream_is_not_continued_once_it_has_finished(client: SonioxClient) 
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.finish()
             list(session.receive_events())
@@ -472,7 +473,7 @@ def test_sending_after_the_stream_has_ended_raises(client: SonioxClient) -> None
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             list(session.receive_events())
             with pytest.raises(SonioxRealtimeError, match="has ended"):
@@ -483,7 +484,7 @@ def test_the_end_of_audio_is_sent_once(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.push_recv(RECONNECT)
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.finish()
             session.finish()  # Nor may saying it again, or closing the session.
@@ -500,7 +501,7 @@ def test_a_silent_drop_is_noticed_by_the_unanswered_ping(client: SonioxClient) -
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[silent, resumed]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[silent, resumed]):
         session = client.realtime.stt.connect(config=CONFIG)
         session._ping_interval_sec = 0.05  # pyright: ignore[reportPrivateUsage]
         with session:
@@ -522,7 +523,7 @@ def test_the_ping_log_is_only_read_with_the_lock_held(client: SonioxClient) -> N
     silent.go_silent()
     held: list[bool] = []
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=silent):
+    with patch("soniox.realtime.stt.sync_connect", return_value=silent):
         with client.realtime.stt.connect(config=CONFIG) as session:
             state = session._reconnect  # pyright: ignore[reportPrivateUsage]
             assert state is not None
@@ -556,7 +557,7 @@ def test_pings_are_not_counted_as_messages_to_resend(client: SonioxClient) -> No
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]):
         session = client.realtime.stt.connect(config=CONFIG)
         session._ping_interval_sec = 0.01  # pyright: ignore[reportPrivateUsage]
         with session:
@@ -578,7 +579,7 @@ def test_a_pinging_session_does_not_also_send_keepalives(client: SonioxClient) -
     ws.push_recv(RECONNECT)
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.pause(finalize=False)
             assert session.paused
@@ -595,7 +596,7 @@ def test_a_session_without_reconnect_does_not_ping(client: SonioxClient) -> None
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="stt-rt-v6", audio_format="auto")
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             assert list(session.receive_events()) == []
 
@@ -630,7 +631,7 @@ def test_each_reconnect_uses_the_newest_token(client: SonioxClient) -> None:
     third.push_recv({"finished": True})
     third.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[first, second, third]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[first, second, third]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             list(session.receive_events())
 
@@ -659,7 +660,7 @@ def test_a_reconnect_mid_stream_leaves_the_server_with_what_was_sent(
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             for chunk in chunks:
                 session.send_byte_chunk(chunk)
@@ -685,17 +686,17 @@ def test_a_dial_cannot_spend_the_whole_reconnect_window(client: SonioxClient) ->
     timeouts: list[float] = []
     dials = 0
 
-    def dial(*_args: Any, **kwargs: Any) -> MockWebSocket:
+    def dial(*args: Any, **_kwargs: Any) -> MockWebSocket:
         nonlocal dials
         dials += 1
         if dials == 1:
             return dropped  # The connection the stream started on.
-        timeouts.append(kwargs["open_timeout"])
-        now[0] += kwargs["open_timeout"]
+        timeouts.append(args[2])
+        now[0] += args[2]
         raise TimeoutError
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial),
+        patch("soniox.realtime.stt.sync_connect", side_effect=dial),
         patch(
             "soniox.realtime.stt.time.sleep",
             side_effect=lambda sec: now.__setitem__(0, now[0] + sec),
@@ -736,7 +737,7 @@ def test_a_stream_can_be_continued_more_times_than_a_token_may_be_used(
             ws.push_recv_error(ConnectionClosed(None, None))
         sockets.append(ws)
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=sockets) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=sockets) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             events = list(session.receive_events())
 
@@ -759,7 +760,7 @@ def test_closing_a_session_ends_the_stream(client: SonioxClient) -> None:
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.finish()
             list(session.receive_events())
@@ -800,7 +801,7 @@ def test_a_token_the_server_will_not_take_again_says_so(client: SonioxClient) ->
         return socket
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial),
+        patch("soniox.realtime.stt.sync_connect", side_effect=dial),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
@@ -841,7 +842,7 @@ def test_the_wait_between_dials_is_jittered(client: SonioxClient) -> None:
 
         config = CONFIG.model_copy(update={"idle_timeout_ms": 3000})
         with (
-            patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial),
+            patch("soniox.realtime.stt.sync_connect", side_effect=dial),
             patch("soniox.realtime.stt.random.random", return_value=roll),
             patch("soniox.realtime.stt.time.sleep", side_effect=wait),
             patch("soniox.realtime.stt.time.monotonic", side_effect=lambda: now[0]),
@@ -862,7 +863,7 @@ def test_a_closed_session_does_not_continue_the_stream(client: SonioxClient) -> 
     ws.push_recv(RECONNECT)
     ws.push_recv(_tokens("one", 1))
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[ws]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[ws]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.receive_event()  # Takes the token, so the stream could resume.
             session.close()
@@ -896,7 +897,7 @@ def test_the_window_is_counted_from_the_last_answered_ping(client: SonioxClient)
 
     config = CONFIG.model_copy(update={"idle_timeout_ms": 4000})
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial),
+        patch("soniox.realtime.stt.sync_connect", side_effect=dial),
         patch("soniox.realtime.stt.random.random", return_value=0.0),
         patch("soniox.realtime.stt.time.sleep", side_effect=wait),
         patch("soniox.realtime.stt.time.monotonic", side_effect=lambda: now[0]),
@@ -929,7 +930,7 @@ def test_closing_in_the_middle_of_a_takeover_still_ends_the_stream(
     ending = MockWebSocket()
     ending.push_recv({"type": "reconnected", "reconnect_token": "token-2", "last_request": 1})
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, ending]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, ending]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.receive_event()  # Takes the token, so the stream could resume.
             session._drop_socket()  # pyright: ignore[reportPrivateUsage]
@@ -963,7 +964,7 @@ def test_a_session_closed_while_it_dials_lets_the_new_connection_go(
         # Closing dials once more to end the stream; that is its own test.
         return dialled[-1]
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=dial):
         with session:
             received = list(session.receive_events())
 
@@ -986,7 +987,7 @@ async def test_a_dropped_connection_continues_the_stream_async(
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, resumed]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[dropped, resumed]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             await session.send_byte_chunk(b"first")
             await session.send_byte_chunk(b"second")
@@ -1008,7 +1009,7 @@ def test_audio_sent_during_a_takeover_is_kept(client: SonioxClient) -> None:
     ws.push_recv(RECONNECT)
     ws.push_recv(_tokens("one", 1))
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.receive_event()  # Takes the token, so the stream can resume.
             session._drop_socket()  # pyright: ignore[reportPrivateUsage]
@@ -1033,7 +1034,7 @@ async def test_a_close_with_no_terminal_frame_takes_the_stream_over_async(
     resumed.close_after_recv()
 
     with patch(
-        "soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, resumed]
+        "soniox.realtime.async_stt.async_connect", side_effect=[dropped, resumed]
     ) as connect:
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             received = [event async for event in session.receive_events()]
@@ -1053,7 +1054,7 @@ async def test_a_refused_reconnect_says_why_async(async_client: AsyncSonioxClien
         }
     )
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, refusing]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[dropped, refusing]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             with pytest.raises(SonioxRealtimeError, match="The stream has ended"):
                 [event async for event in session.receive_events()]
@@ -1068,9 +1069,9 @@ async def test_a_reconnect_refused_at_the_handshake_says_why_async(
     dropped = AsyncMockWebSocket()
     dropped.push_recv(RECONNECT)
     dropped.push_recv_error(ConnectionClosed(None, None))
-    refusal = InvalidStatus(Response(401, "Unauthorized", Headers()))
+    refusal = HandshakeRejectedError(401, "server rejected WebSocket connection: HTTP 401")
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, refusal]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[dropped, refusal]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             with pytest.raises(SonioxRealtimeError, match="HTTP 401"):
                 [event async for event in session.receive_events()]
@@ -1085,11 +1086,11 @@ async def test_a_dial_over_the_limit_is_dialled_again_async(
     resumed.push_recv({"type": "reconnected", "reconnect_token": "token-2", "last_request": 1})
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
-    over_limit = InvalidStatus(Response(429, "Too Many Requests", Headers()))
+    over_limit = HandshakeRejectedError(429, "server rejected WebSocket connection: HTTP 429")
 
     with (
         patch(
-            "soniox.realtime.async_stt.async_ws_connect",
+            "soniox.realtime.async_stt.async_connect",
             side_effect=[dropped, over_limit, resumed],
         ),
         patch("soniox.realtime.async_stt.asyncio.sleep"),
@@ -1108,7 +1109,7 @@ async def test_sending_after_the_stream_has_ended_raises_async(
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[ws]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[ws]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             [event async for event in session.receive_events()]
             with pytest.raises(SonioxRealtimeError, match="has ended"):
@@ -1129,7 +1130,7 @@ async def test_the_stream_is_not_taken_from_the_connection_that_has_it_async(
     )
     ws.close_after_recv()  # The server has already left this connection behind.
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[ws]) as connect:
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[ws]) as connect:
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             received = [event async for event in session.receive_events()]
 
@@ -1155,7 +1156,7 @@ async def test_one_read_spans_every_bounded_wait(async_client: AsyncSonioxClient
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[ws, spare]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[ws, spare]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             assert await session.recv_bytes()  # The token message.
             ws.recv = hangs  # pyright: ignore[reportAttributeAccessIssue]
@@ -1184,7 +1185,7 @@ async def test_a_silent_drop_is_noticed_by_the_unanswered_ping_async(
     resumed.close_after_recv()
     config = CONFIG.model_copy(update={"idle_timeout_ms": 3000})
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[silent, resumed]) as c:
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[silent, resumed]) as c:
         async with async_client.realtime.stt.connect(config=config) as session:
             state = session._reconnect  # pyright: ignore[reportPrivateUsage]
             assert state is not None
@@ -1209,7 +1210,7 @@ async def test_closing_a_session_ends_the_stream_async(
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[ws]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[ws]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             await session.finish()
             [event async for event in session.receive_events()]
@@ -1225,7 +1226,7 @@ async def test_audio_sent_during_a_takeover_is_kept_async(
     ws.push_recv(RECONNECT)
     ws.push_recv(_tokens("one", 1))
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             await session.receive_event()  # Takes the token, so the stream can resume.
             await session._drop_socket()  # pyright: ignore[reportPrivateUsage]
@@ -1253,7 +1254,7 @@ def test_closing_while_a_read_waits_is_the_end_of_the_events(client: SonioxClien
     silent.push_recv(RECONNECT)
     silent.go_silent()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[silent, MockWebSocket()]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[silent, MockWebSocket()]):
         session = client.realtime.stt.connect(config=CONFIG)
         session._ping_interval_sec = 1.0  # pyright: ignore[reportPrivateUsage]
         session.enter()
@@ -1277,7 +1278,7 @@ async def test_closing_while_a_read_waits_is_the_end_of_the_events_async(
     silent.go_silent()
 
     with patch(
-        "soniox.realtime.async_stt.async_ws_connect",
+        "soniox.realtime.async_stt.async_connect",
         side_effect=[silent, AsyncMockWebSocket()],
     ):
         session = async_client.realtime.stt.connect(config=CONFIG)
@@ -1316,7 +1317,7 @@ def test_a_reply_that_cannot_be_read_is_dialled_again(client: SonioxClient) -> N
     resumed.close_after_recv()
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, babbling, resumed]),
+        patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, babbling, resumed]),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
@@ -1345,7 +1346,7 @@ async def test_a_reply_that_cannot_be_read_is_dialled_again_async(
 
     with (
         patch(
-            "soniox.realtime.async_stt.async_ws_connect",
+            "soniox.realtime.async_stt.async_connect",
             side_effect=[dropped, babbling, resumed],
         ),
         patch("soniox.realtime.async_stt.asyncio.sleep"),
@@ -1377,7 +1378,7 @@ def test_a_stream_a_newer_connection_holds_is_not_dialled_again(
         }
     )
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, replaced]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, replaced]) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             received = list(session.receive_events())
             assert session._over is Ending.TAKEN  # pyright: ignore[reportPrivateUsage]
@@ -1403,7 +1404,7 @@ async def test_a_stream_a_newer_connection_holds_is_not_dialled_again_async(
     )
 
     with patch(
-        "soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, replaced]
+        "soniox.realtime.async_stt.async_connect", side_effect=[dropped, replaced]
     ) as connect:
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             received = [event async for event in session.receive_events()]
@@ -1426,7 +1427,7 @@ def test_a_reply_with_no_count_is_a_refusal(client: SonioxClient) -> None:
     dropped.push_recv_error(ConnectionClosed(None, None))
     countless.push_recv({"type": "reconnected", "reconnect_token": "token-2"})
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, countless]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, countless]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.send_byte_chunk(b"first")
             with pytest.raises(SonioxRealtimeError, match="could not be continued"):
@@ -1459,7 +1460,7 @@ def test_a_connection_that_dies_mid_resend_is_continued_again(client: SonioxClie
     resumed.close_after_recv()
 
     with patch(
-        "soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, dying, resumed]
+        "soniox.realtime.stt.sync_connect", side_effect=[dropped, dying, resumed]
     ) as connect:
         with client.realtime.stt.connect(config=CONFIG) as session:
             session.send_byte_chunk(b"first")
@@ -1509,7 +1510,7 @@ def test_a_ping_never_lands_on_a_connection_that_is_still_dialling(
     # also what makes the unanswered ping notice the silence.
     with (
         patch("soniox.realtime.stt.PING_INTERVAL_SEC", 0.01),
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=[silent, resumed]),
+        patch("soniox.realtime.stt.sync_connect", side_effect=[silent, resumed]),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
             list(session.receive_events())
@@ -1543,7 +1544,7 @@ async def test_a_dial_that_is_never_answered_is_let_go_async(
         return silent
 
     with (
-        patch("soniox.realtime.async_stt.async_ws_connect", side_effect=dial),
+        patch("soniox.realtime.async_stt.async_connect", side_effect=dial),
         patch("soniox.realtime.async_stt.asyncio.sleep"),
     ):
         async with async_client.realtime.stt.connect(config=config) as session:
@@ -1574,20 +1575,20 @@ async def test_a_stream_not_continued_before_its_window_closes_says_so_async(
     timeouts: list[float] = []
     dials = 0
 
-    def dial(*_args: Any, **kwargs: Any) -> AsyncMockWebSocket:
+    def dial(*args: Any, **_kwargs: Any) -> AsyncMockWebSocket:
         nonlocal dials
         dials += 1
         if dials == 1:
             return dropped
-        timeouts.append(kwargs["open_timeout"])
-        now[0] += kwargs["open_timeout"]
+        timeouts.append(args[2])
+        now[0] += args[2]
         raise TimeoutError
 
     async def spend(sec: float) -> None:
         now[0] += sec
 
     with (
-        patch("soniox.realtime.async_stt.async_ws_connect", side_effect=dial),
+        patch("soniox.realtime.async_stt.async_connect", side_effect=dial),
         patch("soniox.realtime.async_stt.asyncio.sleep", side_effect=spend),
         patch("soniox.realtime.async_stt.time.monotonic", side_effect=lambda: now[0]),
     ):
@@ -1628,7 +1629,7 @@ async def test_a_session_closed_while_it_dials_lets_the_new_connection_go_async(
             return resumed
         return dialled[-1]
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=dial):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=dial):
         async with session:
             received = [event async for event in session.receive_events()]
 
@@ -1650,7 +1651,7 @@ async def test_a_pong_confirms_the_messages_the_server_has_async(
     ws.push_recv(RECONNECT)
     ws.push_recv(_tokens("one", 1))
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             state = session._reconnect  # pyright: ignore[reportPrivateUsage]
             assert state is not None
@@ -1706,7 +1707,7 @@ def test_a_stream_that_never_answers_is_not_continued_for_ever(
         return dying
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=dial),
+        patch("soniox.realtime.stt.sync_connect", side_effect=dial),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
@@ -1743,7 +1744,7 @@ def test_a_working_stream_is_continued_as_often_as_it_drops(client: SonioxClient
         sockets.append(ws)
 
     with (
-        patch("soniox.realtime.stt.sync_ws_connect", side_effect=sockets),
+        patch("soniox.realtime.stt.sync_connect", side_effect=sockets),
         patch("soniox.realtime.stt.time.sleep"),
     ):
         with client.realtime.stt.connect(config=CONFIG) as session:
@@ -1763,7 +1764,7 @@ def test_reading_a_stream_that_is_over_is_the_end_of_the_events(
     ws.push_recv({"finished": True})
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=CONFIG) as session:
             assert list(session.receive_events())  # Up to and including the end.
             assert session.receive_event() is None
@@ -1778,7 +1779,7 @@ async def test_a_reply_with_no_count_is_a_refusal_async(
     dropped.push_recv_error(ConnectionClosed(None, None))
     countless.push_recv({"type": "reconnected", "reconnect_token": "token-2"})
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, countless]):
+    with patch("soniox.realtime.async_stt.async_connect", side_effect=[dropped, countless]):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             await session.send_byte_chunk(b"first")
             with pytest.raises(SonioxRealtimeError, match="could not be continued"):
@@ -1810,7 +1811,7 @@ async def test_a_connection_that_dies_mid_resend_is_continued_again_async(
     resumed.close_after_recv()
 
     with patch(
-        "soniox.realtime.async_stt.async_ws_connect", side_effect=[dropped, dying, resumed]
+        "soniox.realtime.async_stt.async_connect", side_effect=[dropped, dying, resumed]
     ) as connect:
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             await session.send_byte_chunk(b"first")
@@ -1847,7 +1848,7 @@ async def test_a_stream_that_never_answers_is_not_continued_for_ever_async(
         return dying
 
     with (
-        patch("soniox.realtime.async_stt.async_ws_connect", side_effect=dial),
+        patch("soniox.realtime.async_stt.async_connect", side_effect=dial),
         patch("soniox.realtime.async_stt.asyncio.sleep"),
     ):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
@@ -1881,7 +1882,7 @@ async def test_a_working_stream_is_continued_as_often_as_it_drops_async(
         sockets.append(ws)
 
     with (
-        patch("soniox.realtime.async_stt.async_ws_connect", side_effect=sockets),
+        patch("soniox.realtime.async_stt.async_connect", side_effect=sockets),
         patch("soniox.realtime.async_stt.asyncio.sleep"),
     ):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
@@ -1908,7 +1909,7 @@ def test_a_ping_sent_before_the_stream_starts_does_not_end_it(
     slow.push_recv({"finished": True})
     slow.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=slow):
+    with patch("soniox.realtime.stt.sync_connect", return_value=slow):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session._ping_interval_sec = 0.01  # pyright: ignore[reportPrivateUsage]
             state = session._reconnect  # pyright: ignore[reportPrivateUsage]
@@ -1937,7 +1938,7 @@ def test_a_lost_connection_that_cannot_be_continued_says_so(
     silent.push_recv(_tokens("one", 1))  # The stream starts, so pings count.
     silent.go_silent()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=silent):
+    with patch("soniox.realtime.stt.sync_connect", return_value=silent):
         with client.realtime.stt.connect(config=CONFIG) as session:
             session._ping_interval_sec = 0.01  # pyright: ignore[reportPrivateUsage]
             with pytest.raises(SonioxRealtimeError, match="ping went unanswered"):
@@ -1951,7 +1952,7 @@ async def test_a_lost_connection_that_cannot_be_continued_says_so_async(
     silent.push_recv(_tokens("one", 1))
     silent.go_silent()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=silent):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=silent):
         async with async_client.realtime.stt.connect(config=CONFIG) as session:
             session._ping_interval_sec = 0.01  # pyright: ignore[reportPrivateUsage]
             with pytest.raises(SonioxRealtimeError, match="ping went unanswered"):
@@ -1971,7 +1972,7 @@ def test_the_reconnect_token_is_not_handed_to_the_caller(client: SonioxClient) -
     resumed.push_recv({"finished": True})
     resumed.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]):
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]):
         with client.realtime.stt.connect(config=CONFIG) as session:
             received = list(session.receive_events())
 
@@ -2006,7 +2007,7 @@ def test_a_stream_the_server_is_behind_on_is_still_continued(client: SonioxClien
     resumed.close_after_recv()
     config = CONFIG.model_copy(update={"idle_timeout_ms": 3000})
 
-    with patch("soniox.realtime.stt.sync_ws_connect", side_effect=[dropped, resumed]) as connect:
+    with patch("soniox.realtime.stt.sync_connect", side_effect=[dropped, resumed]) as connect:
         with client.realtime.stt.connect(config=config) as session:
             state = session._reconnect  # pyright: ignore[reportPrivateUsage]
             assert state is not None

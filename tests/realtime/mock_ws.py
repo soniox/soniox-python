@@ -17,8 +17,7 @@ A script that runs out is a broken script, not the end of a stream: the server
 ends one with a terminal frame (`finished` or an `error_code`) and only then
 closes. Say both, or the mock fails the test where it ran out.
 
-The async variant mirrors the API and implements ``__await__`` so it can be
-returned directly from ``async_ws_connect`` patches.
+The async variant mirrors the API.
 """
 
 from __future__ import annotations
@@ -192,10 +191,3 @@ class AsyncMockWebSocket(_BaseMockWebSocket):
                 mock.aborted = True
 
         return _Transport()
-
-    def __await__(self):
-        # Lets the mock stand in for `await async_ws_connect(url)`.
-        async def _return_self() -> AsyncMockWebSocket:
-            return self
-
-        return _return_self().__await__()

@@ -36,7 +36,7 @@ def _config(stream_id: str = "s1") -> RealtimeTTSConfig:
 
 
 def _patch_async_tts_ws(ws: AsyncMockWebSocket):
-    return patch("soniox.realtime.async_tts.async_ws_connect", return_value=ws)
+    return patch("soniox.realtime.async_tts.async_connect", return_value=ws)
 
 
 async def _aiter(items):
@@ -65,7 +65,7 @@ async def test_async_connect_sends_config_on_enter(async_client: AsyncSonioxClie
 
 
 async def test_async_connect_raises_on_ws_failure(async_client: AsyncSonioxClient) -> None:
-    with patch("soniox.realtime.async_tts.async_ws_connect", side_effect=ConnectionError("boom")):
+    with patch("soniox.realtime.async_tts.async_connect", side_effect=ConnectionError("boom")):
         with pytest.raises(SonioxRealtimeError, match="Failed to start"):
             async with async_client.realtime.tts.connect(config=_config()):
                 pass
@@ -76,17 +76,12 @@ async def test_async_connect_passes_connect_timeout() -> None:
     ws.close_after_recv()
     client = AsyncSonioxClient(api_key="test_key")
 
-    with patch("soniox.realtime.async_tts.async_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.async_tts.async_connect", return_value=ws) as mock_connect:
         async with client.realtime.tts.connect(config=_config(), connect_timeout_sec=6.0):
             pass
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.tts_websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 6.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.tts_websocket_base_url, API_KEY, 6.0)
 
 
 async def test_async_multiplexed_connect_passes_connect_timeout() -> None:
@@ -94,24 +89,19 @@ async def test_async_multiplexed_connect_passes_connect_timeout() -> None:
     ws.close_after_recv()
     client = AsyncSonioxClient(api_key="test_key")
 
-    with patch("soniox.realtime.async_tts.async_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.async_tts.async_connect", return_value=ws) as mock_connect:
         async with client.realtime.tts.connect_multi_stream(connect_timeout_sec=3.5):
             pass
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.tts_websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 3.5
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.tts_websocket_base_url, API_KEY, 3.5)
 
 
 async def test_async_connect_timeout_maps_to_realtime_error() -> None:
     client = AsyncSonioxClient(api_key="test_key")
 
     with patch(
-        "soniox.realtime.async_tts.async_ws_connect",
+        "soniox.realtime.async_tts.async_connect",
         side_effect=TimeoutError("timed out"),
     ):
         with pytest.raises(SonioxRealtimeError, match="Connection timed out"):
@@ -123,7 +113,7 @@ async def test_async_multiplexed_connect_timeout_maps_to_realtime_error() -> Non
     client = AsyncSonioxClient(api_key="test_key")
 
     with patch(
-        "soniox.realtime.async_tts.async_ws_connect",
+        "soniox.realtime.async_tts.async_connect",
         side_effect=TimeoutError("timed out"),
     ):
         with pytest.raises(SonioxRealtimeError, match="Connection timed out"):
@@ -520,7 +510,7 @@ async def test_async_multiplexed_no_send_until_open_stream(
 async def test_async_multiplexed_connect_wraps_ws_failure(
     async_client: AsyncSonioxClient,
 ) -> None:
-    with patch("soniox.realtime.async_tts.async_ws_connect", side_effect=ConnectionError("nope")):
+    with patch("soniox.realtime.async_tts.async_connect", side_effect=ConnectionError("nope")):
         with pytest.raises(SonioxRealtimeError, match="Failed to start"):
             async with async_client.realtime.tts.connect_multi_stream():
                 pass

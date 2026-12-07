@@ -18,18 +18,6 @@ server notices the connection failed - on a silent drop, our last message.
 """
 
 
-def auth_headers(api_key: str) -> dict[str, str]:
-    """
-    The API key for the WebSocket handshake.
-
-    Sending it with the connection authenticates from the moment it opens, so
-    the connection can be held before there is anything to stream. This is the
-    only place the key travels; the config message no longer carries it, and
-    sending it in both places at once is rejected.
-    """
-    return {"Authorization": f"Bearer {api_key}"}
-
-
 def validate_connect_timeout_sec(timeout_sec: float) -> float:
     """Validate a realtime WebSocket connect timeout."""
     if timeout_sec <= 0:

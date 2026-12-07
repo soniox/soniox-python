@@ -8,15 +8,11 @@ from collections.abc import Callable, Iterator
 from types import TracebackType
 from typing import TYPE_CHECKING
 
-from websockets.exceptions import (
-    ConnectionClosed,
-    InvalidStatus,
-    WebSocketException,
-)
-from websockets.sync.client import connect as sync_ws_connect
+from websockets.exceptions import ConnectionClosed
 
 from ..errors import SonioxRealtimeError, SonioxValidationError
 from ..types.realtime import RealtimeControlType, RealtimeEvent, RealtimeSTTConfig
+from ._constants import END_AUDIO
 from ._reconnect import (
     CLOSE_DIAL_TIMEOUT_SEC,
     MAX_RESUMES_WITHOUT_A_FRAME,
@@ -25,12 +21,17 @@ from ._reconnect import (
     Ending,
     Reconnect,
 )
+from ._transport import (
+    HandshakeRejectedError,
+    as_bytes,
+    sync_connect,
+    sync_recv,
+)
 from ._utils import (
     DEFAULT_CONNECT_TIMEOUT_SEC,
     DEFAULT_IDLE_TIMEOUT_MS,
     KEEP_ALIVE_INTERVAL_SEC,
     KeepaliveThread,
-    auth_headers,
     validate_connect_timeout_sec,
 )
 
@@ -124,11 +125,7 @@ class RealtimeSTTSession:
                 If the WebSocket connection or session initialization fails.
         """
         try:
-            self._ws = sync_ws_connect(
-                self._url,
-                open_timeout=self._connect_timeout_sec,
-                additional_headers=auth_headers(self._api_key),
-            )
+            self._ws = sync_connect(self._url, self._api_key, self._connect_timeout_sec)
         except TimeoutError as exc:
             raise SonioxRealtimeError("Connection timed out") from exc
         except Exception as exc:
@@ -197,7 +194,7 @@ class RealtimeSTTSession:
                 # `finish()` already said so; saying it twice is a second
                 # message the server counts and would be resent on a reconnect.
                 self._end_audio()
-                self._ws.send("")
+                self._ws.send(END_AUDIO)
         except Exception:
             pass
         finally:
@@ -280,7 +277,7 @@ class RealtimeSTTSession:
                     # second message - resent as well, on a reconnect.
                     return
                 self._end_audio()
-                self._send("")
+                self._send(END_AUDIO)
             elif control_type == RealtimeControlType.KEEP_ALIVE:
                 self._send(json.dumps({"type": "keepalive"}))
             elif control_type == RealtimeControlType.FINALIZE:
@@ -376,11 +373,7 @@ class RealtimeSTTSession:
             raise SonioxRealtimeError("Realtime session is not connected")
         state = self._reconnect
         if state is None:
-            try:
-                message = socket.recv()
-            except ConnectionClosed:
-                return b""
-            return message.encode("utf-8") if isinstance(message, str) else message
+            return sync_recv(socket)
 
         while True:
             ws = self._ws
@@ -414,7 +407,7 @@ class RealtimeSTTSession:
                 return self._continue_stream() or b""
             # A frame is the proof of life the window is counted from.
             state.heard_from_server()
-            return message.encode("utf-8") if isinstance(message, str) else message
+            return as_bytes(message)
 
     def parse_event(self, raw: str | bytes) -> RealtimeEvent:
         """
@@ -502,11 +495,7 @@ class RealtimeSTTSession:
         url = state.url
         assert url is not None
         try:
-            ws = sync_ws_connect(
-                url,
-                open_timeout=CLOSE_DIAL_TIMEOUT_SEC,
-                additional_headers=auth_headers(self._api_key),
-            )
+            ws = sync_connect(url, self._api_key, CLOSE_DIAL_TIMEOUT_SEC)
         except Exception:
             return
         try:
@@ -675,13 +664,10 @@ class RealtimeSTTSession:
         """
         ws = None
         try:
-            ws = sync_ws_connect(
+            ws = sync_connect(
                 url,
-                open_timeout=min(
-                    self._connect_timeout_sec,
-                    max(attempt_ends - time.monotonic(), 0.1),
-                ),
-                additional_headers=auth_headers(self._api_key),
+                self._api_key,
+                min(self._connect_timeout_sec, max(attempt_ends - time.monotonic(), 0.1)),
             )
             ws.send(
                 json.dumps(
@@ -698,19 +684,18 @@ class RealtimeSTTSession:
                     max(attempt_ends - time.monotonic(), 0.1),
                 )
             )
-        except (OSError, TimeoutError, WebSocketException) as exc:
-            if (
-                isinstance(exc, InvalidStatus)
-                and exc.response.status_code < 500
-                and exc.response.status_code != 429
-            ):
-                # A refusal is an answer, not a lost connection: there is
-                # nothing here to dial again for. A 5xx is the server failing
-                # and a 429 is a limit that is full right now, so both get
-                # another attempt. `InvalidStatus` subclasses `InvalidHandshake`.
+        except HandshakeRejectedError as exc:
+            if exc.status_code == 429:
+                # A limit, not a refusal: the docs say to retry after a delay,
+                # and the loop above already spaces its attempts.
                 # docs: api-reference/stt/websocket-api.mdx#429
-                self._over = Ending.ENDED
-                raise SonioxRealtimeError(f"The stream could not be continued: {exc}") from exc
+                return None
+            # Any other refusal is an answer, not a lost connection: there
+            # is nothing here to dial again for.
+            self._over = Ending.ENDED
+            raise SonioxRealtimeError(f"The stream could not be continued: {exc}") from exc
+        except Exception:
+            # Everything else, a 5xx included, is worth another attempt.
             if ws is not None:
                 # The connection is open and will stay open: nothing else holds
                 # it, and the server counts it against our limit.
@@ -730,7 +715,7 @@ class RealtimeSTTSession:
             # closed, and nothing dials again.
             ws.close_socket()
             self._over = Ending.TAKEN
-            return raw.encode("utf-8") if isinstance(raw, str) else raw
+            return as_bytes(raw)
 
         if reply.type != "reconnected" or not reply.reconnect_token or reply.last_request is None:
             # No count means no telling what the server has, and it
@@ -749,10 +734,10 @@ class RealtimeSTTSession:
             try:
                 for message in resend:
                     ws.send(message)
-            except (OSError, WebSocketException):
+            except Exception:
                 # The log is untouched, so the next read continues again.
                 pass
-        return raw.encode("utf-8") if isinstance(raw, str) else raw
+        return as_bytes(raw)
 
     def _drop_socket(self) -> None:
         """

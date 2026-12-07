@@ -7,9 +7,6 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
-from websockets import connect as async_ws_connect
-from websockets.exceptions import ConnectionClosed
-
 from ..errors import SonioxRealtimeError, SonioxValidationError
 from ..types.realtime import (
     RealtimeTTSCancelMessage,
@@ -23,10 +20,10 @@ from ._constants import (
     TTS_KEEP_ALIVE_INTERVAL_SEC,
     TTS_STREAM_EVENT_TIMEOUT_SEC,
 )
+from ._transport import async_connect, async_recv
 from ._utils import (
     DEFAULT_CONNECT_TIMEOUT_SEC,
     KeepaliveTask,
-    auth_headers,
     validate_connect_timeout_sec,
 )
 
@@ -67,11 +64,7 @@ class AsyncRealtimeTTSConnection:
     async def __aenter__(self) -> AsyncRealtimeTTSConnection:
         """Open the websocket and start the realtime stream."""
         try:
-            self._ws = await async_ws_connect(
-                self._url,
-                open_timeout=self._connect_timeout_sec,
-                additional_headers=auth_headers(self._api_key),
-            )
+            self._ws = await async_connect(self._url, self._api_key, self._connect_timeout_sec)
         except TimeoutError as exc:
             raise SonioxRealtimeError("Connection timed out") from exc
         except Exception as exc:
@@ -190,16 +183,11 @@ class AsyncRealtimeTTSConnection:
         if not self._ws:
             raise SonioxRealtimeError("Realtime Text-to-Speech is not connected")
         try:
-            recv_awaitable = self._ws.recv()
-            message = await asyncio.wait_for(recv_awaitable, timeout=TTS_STREAM_EVENT_TIMEOUT_SEC)
-        except ConnectionClosed:
-            return b""
+            message = await async_recv(self._ws, TTS_STREAM_EVENT_TIMEOUT_SEC)
         except TimeoutError as exc:
             raise SonioxRealtimeError(
                 "Timed out waiting for realtime Text-to-Speech event"
             ) from exc
-        if isinstance(message, str):
-            return message.encode("utf-8")
         return message
 
     def parse_event(self, raw: str | bytes) -> RealtimeTTSEvent:
@@ -335,11 +323,7 @@ class AsyncRealtimeTTSMultiplexedConnection:
     async def __aenter__(self) -> AsyncRealtimeTTSMultiplexedConnection:
         """Open the shared websocket connection."""
         try:
-            self._ws = await async_ws_connect(
-                self._url,
-                open_timeout=self._connect_timeout_sec,
-                additional_headers=auth_headers(self._api_key),
-            )
+            self._ws = await async_connect(self._url, self._api_key, self._connect_timeout_sec)
             return self
         except TimeoutError as exc:
             raise SonioxRealtimeError("Connection timed out") from exc
@@ -430,19 +414,13 @@ class AsyncRealtimeTTSMultiplexedConnection:
         if not self._ws:
             raise SonioxRealtimeError("Realtime Text-to-Speech is not connected")
         try:
-            recv_awaitable = self._ws.recv()
-            message = (
-                await asyncio.wait_for(recv_awaitable, timeout=timeout_sec)
-                if timeout_sec is not None
-                else await recv_awaitable
-            )
-        except ConnectionClosed:
-            return None
+            raw = await async_recv(self._ws, timeout_sec)
         except TimeoutError as exc:
             raise SonioxRealtimeError(
                 "Timed out waiting for realtime Text-to-Speech event"
             ) from exc
-        raw = message.encode("utf-8") if isinstance(message, str) else message
+        if not raw:
+            return None
         event = RealtimeTTSEvent.validate_event(raw)
         self._last_message = event
         return event

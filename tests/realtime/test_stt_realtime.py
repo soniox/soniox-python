@@ -9,12 +9,16 @@ assert that (a) the SDK emitted the expected wire messages in order, and
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
 from soniox.client import AsyncSonioxClient, SonioxClient
 from soniox.errors import SonioxRealtimeError, SonioxValidationError
+from soniox.realtime._transport import HandshakeRejectedError, async_connect, sync_connect
 from soniox.realtime._utils import validate_connect_timeout_sec
 from soniox.types.realtime import RealtimeSTTConfig
 from tests.helpers import API_KEY
@@ -36,7 +40,7 @@ def test_realtime_sync(client: SonioxClient, case: RealtimeCase) -> None:
 
     audio_chunks = [m for m in case.expected_sent if isinstance(m, bytes)]
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=case.config) as session:
             for chunk in audio_chunks:
                 session.send_bytes(chunk, finish=False)
@@ -57,7 +61,7 @@ async def test_realtime_async(async_client: AsyncSonioxClient, case: RealtimeCas
 
     audio_chunks = [m for m in case.expected_sent if isinstance(m, bytes)]
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(config=case.config) as session:
             for chunk in audio_chunks:
                 await session.send_bytes(chunk, finish=False)
@@ -76,7 +80,7 @@ async def test_realtime_async(async_client: AsyncSonioxClient, case: RealtimeCas
 
 def _patch_sync_ws(ws: MockWebSocket):
     """Patch the sync websocket connect to return ``ws``."""
-    return patch("soniox.realtime.stt.sync_ws_connect", return_value=ws)
+    return patch("soniox.realtime.stt.sync_connect", return_value=ws)
 
 
 def test_pause_emits_finalize_control(client: SonioxClient) -> None:
@@ -140,7 +144,7 @@ def test_finalize_emits_control_message(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1")
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             session.finalize()
             session.finish()
@@ -151,7 +155,7 @@ def test_keepalive_emits_control_message(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1")
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             session.keep_alive()
             session.finish()
@@ -163,7 +167,7 @@ def test_agent_text_rides_between_the_audio_chunks(client: SonioxClient) -> None
     ws = MockWebSocket()
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1", enable_agent_text_input=True)
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             session.send_byte_chunk(b"before")
             session.send_agent_text("the bakery opens at seven")
@@ -184,7 +188,7 @@ def test_agent_text_refused_when_the_config_did_not_enable_it(client: SonioxClie
     ws = MockWebSocket()
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1")
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             with pytest.raises(SonioxValidationError, match="enable_agent_text_input"):
                 session.send_agent_text("never spoken")
@@ -193,7 +197,6 @@ def test_agent_text_refused_when_the_config_did_not_enable_it(client: SonioxClie
     assert not [
         m for m in ws.sent_messages if isinstance(m, dict) and m.get("type") == "agent_text"
     ]
-
 
 
 def test_receive_event_raises_when_not_connected(client: SonioxClient) -> None:
@@ -214,7 +217,7 @@ def test_send_bytes_iterator_auto_finishes(client: SonioxClient) -> None:
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1")
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             session.send_bytes(iter([b"a", b"b", b"c"]))  # default finish=True
 
@@ -230,7 +233,7 @@ def test_send_bytes_iterator_without_finish(client: SonioxClient) -> None:
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1")
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             session.send_bytes(iter([b"a", b"b"]), finish=False)
             # We haven't sent FINISH yet - the only "" in sent_messages must
@@ -253,7 +256,7 @@ async def test_send_bytes_async_iterator_auto_finishes(
         for chunk in (b"a", b"b"):
             yield chunk
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(config=config) as session:
             await session.send_bytes(_chunks())
 
@@ -269,7 +272,7 @@ def test_handle_events_dispatches_to_callback(client: SonioxClient) -> None:
 
     received: list = []
     config = RealtimeSTTConfig(model="v1")
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             session.finish()
             session.handle_events(received.append)
@@ -284,7 +287,7 @@ def test_session_config_and_paused_properties(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=config) as session:
             # Session wraps the config with the API key attached; payload
             # equivalence is what callers care about, not object identity.
@@ -307,7 +310,7 @@ def test_pause_is_idempotent(client: SonioxClient) -> None:
     """Calling ``pause()`` on an already-paused session must not emit a second FINALIZE."""
     ws = MockWebSocket()
     ws.close_after_recv()
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
             session.pause()
             session.pause()  # already paused
@@ -319,7 +322,7 @@ def test_resume_when_not_paused_is_noop(client: SonioxClient) -> None:
     """Calling ``resume()`` on a session that was never paused must not raise or emit."""
     ws = MockWebSocket()
     ws.close_after_recv()
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
             before = list(ws.sent_messages)
             session.resume()
@@ -343,7 +346,7 @@ def test_send_control_message_wraps_send_errors(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
             ws.closed = True  # subsequent send raises ConnectionClosed
             with pytest.raises(SonioxRealtimeError):
@@ -357,7 +360,7 @@ async def test_async_session_exposes_config(
     ws.close_after_recv()
     config = RealtimeSTTConfig(model="v1")
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(config=config) as session:
             assert session.config.model == "v1"
             assert session.last_message is None
@@ -369,7 +372,7 @@ async def test_async_pause_resume_toggles_paused_flag(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -387,7 +390,7 @@ async def test_async_pause_is_idempotent(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -403,7 +406,7 @@ async def test_async_resume_when_not_paused_is_noop(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -419,7 +422,7 @@ async def test_async_pause_with_finalize_false_skips_finalize(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -455,7 +458,7 @@ async def test_async_send_control_message_wraps_send_errors(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -470,7 +473,7 @@ async def test_async_agent_text_rides_between_the_audio_chunks(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1", enable_agent_text_input=True)
         ) as session:
@@ -493,17 +496,12 @@ def test_connect_default_uses_default_open_timeout() -> None:
     ws.close_after_recv()
     client = SonioxClient(api_key="test_key")
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws) as mock_connect:
         with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
             session.finish()
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 10.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.websocket_base_url, API_KEY, 10.0)
 
 
 def test_connect_passes_connect_timeout() -> None:
@@ -511,7 +509,7 @@ def test_connect_passes_connect_timeout() -> None:
     ws.close_after_recv()
     client = SonioxClient(api_key="test_key")
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws) as mock_connect:
         with client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1"),
             connect_timeout_sec=2.0,
@@ -519,12 +517,7 @@ def test_connect_passes_connect_timeout() -> None:
             session.finish()
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 2.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.websocket_base_url, API_KEY, 2.0)
 
 
 async def test_async_connect_passes_connect_timeout() -> None:
@@ -532,7 +525,7 @@ async def test_async_connect_passes_connect_timeout() -> None:
     ws.close_after_recv()
     client = AsyncSonioxClient(api_key="test_key")
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws) as mock_connect:
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws) as mock_connect:
         async with client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1"),
             connect_timeout_sec=3.0,
@@ -540,19 +533,14 @@ async def test_async_connect_passes_connect_timeout() -> None:
             await session.finish()
 
     assert mock_connect.call_count == 1
-    assert mock_connect.call_args.args == (client.websocket_base_url,)
-    assert mock_connect.call_args.kwargs["open_timeout"] == 3.0
-    # The API key travels on the handshake as well as in the config.
-    assert mock_connect.call_args.kwargs["additional_headers"] == {
-        "Authorization": f"Bearer {API_KEY}"
-    }
+    assert mock_connect.call_args.args == (client.websocket_base_url, API_KEY, 3.0)
 
 
 def test_connect_timeout_maps_to_realtime_error() -> None:
     client = SonioxClient(api_key="test_key")
 
     with patch(
-        "soniox.realtime.stt.sync_ws_connect",
+        "soniox.realtime.stt.sync_connect",
         side_effect=TimeoutError("timed out"),
     ):
         with pytest.raises(SonioxRealtimeError, match="Connection timed out"):
@@ -584,7 +572,7 @@ async def test_async_connect_timeout_maps_to_realtime_error() -> None:
     client = AsyncSonioxClient(api_key="test_key")
 
     with patch(
-        "soniox.realtime.async_stt.async_ws_connect",
+        "soniox.realtime.async_stt.async_connect",
         side_effect=TimeoutError("timed out"),
     ):
         with pytest.raises(SonioxRealtimeError, match="Connection timed out"):
@@ -630,7 +618,7 @@ def test_recv_bytes_encodes_string_messages_to_bytes(client: SonioxClient) -> No
     ws.push_recv_raw("hello-string")
     ws.close_after_recv()
 
-    with patch("soniox.realtime.stt.sync_ws_connect", return_value=ws):
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
         with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
             assert session.recv_bytes() == b"hello-string"
 
@@ -667,7 +655,7 @@ async def test_async_paused_session_drops_audio_chunks(
     ws = AsyncMockWebSocket()
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -684,7 +672,7 @@ async def test_async_recv_bytes_encodes_string_messages_to_bytes(
     ws.push_recv_raw("hello-async-string")
     ws.close_after_recv()
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -703,7 +691,7 @@ async def test_async_handle_events_dispatches_to_async_callback(
     async def handler(event: object) -> None:
         received.append(event)
 
-    with patch("soniox.realtime.async_stt.async_ws_connect", return_value=ws):
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
         async with async_client.realtime.stt.connect(
             config=RealtimeSTTConfig(model="v1")
         ) as session:
@@ -720,3 +708,74 @@ async def test_async_realtime_stt_connect_requires_api_key(
     async_client.api_key = ""
     with pytest.raises(SonioxValidationError, match="API key"):
         async_client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1"))
+
+
+# ---------------------------------------------------------------------------
+# The transport: the key on the handshake, and refusal against 5xx.
+# ---------------------------------------------------------------------------
+
+
+def test_sync_connect_puts_the_api_key_on_the_handshake() -> None:
+    with patch("soniox.realtime._transport.sync_ws_connect") as mock_connect:
+        sync_connect("wss://example.test/transcribe", API_KEY, 7.0)
+
+    assert mock_connect.call_args.args == ("wss://example.test/transcribe",)
+    assert mock_connect.call_args.kwargs == {
+        "open_timeout": 7.0,
+        "additional_headers": {"Authorization": f"Bearer {API_KEY}"},
+    }
+
+
+async def test_async_connect_puts_the_api_key_on_the_handshake() -> None:
+    with patch(
+        "soniox.realtime._transport.async_ws_connect", new_callable=AsyncMock
+    ) as mock_connect:
+        await async_connect("wss://example.test/transcribe", API_KEY, 7.0)
+
+    assert mock_connect.call_args.args == ("wss://example.test/transcribe",)
+    assert mock_connect.call_args.kwargs == {
+        "open_timeout": 7.0,
+        "additional_headers": {"Authorization": f"Bearer {API_KEY}"},
+    }
+
+
+def test_sync_connect_turns_a_refusal_into_a_rejection() -> None:
+    refusal = InvalidStatus(Response(401, "Unauthorized", Headers()))
+
+    with patch("soniox.realtime._transport.sync_ws_connect", side_effect=refusal):
+        with pytest.raises(HandshakeRejectedError) as refused:
+            sync_connect("wss://example.test/transcribe", API_KEY, 1.0)
+
+    assert refused.value.status_code == 401
+    assert "HTTP 401" in str(refused.value)
+
+
+def test_sync_connect_leaves_a_5xx_to_the_caller() -> None:
+    busy = InvalidStatus(Response(500, "Internal Server Error", Headers()))
+
+    with patch("soniox.realtime._transport.sync_ws_connect", side_effect=busy):
+        with pytest.raises(InvalidStatus):
+            sync_connect("wss://example.test/transcribe", API_KEY, 1.0)
+
+
+async def test_async_connect_turns_a_refusal_into_a_rejection() -> None:
+    refusal = InvalidStatus(Response(401, "Unauthorized", Headers()))
+
+    with patch(
+        "soniox.realtime._transport.async_ws_connect", new_callable=AsyncMock, side_effect=refusal
+    ):
+        with pytest.raises(HandshakeRejectedError) as refused:
+            await async_connect("wss://example.test/transcribe", API_KEY, 1.0)
+
+    assert refused.value.status_code == 401
+    assert "HTTP 401" in str(refused.value)
+
+
+async def test_async_connect_leaves_a_5xx_to_the_caller() -> None:
+    busy = InvalidStatus(Response(500, "Internal Server Error", Headers()))
+
+    with patch(
+        "soniox.realtime._transport.async_ws_connect", new_callable=AsyncMock, side_effect=busy
+    ):
+        with pytest.raises(InvalidStatus):
+            await async_connect("wss://example.test/transcribe", API_KEY, 1.0)

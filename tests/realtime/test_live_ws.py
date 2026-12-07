@@ -3,7 +3,7 @@ Realtime tests against a real local WebSocket server.
 
 These tests run the actual :class:`RealtimeSTTSession` / async counterpart
 against a ``websockets`` server bound to ``127.0.0.1:0`` - no mocking of
-``sync_ws_connect`` or ``async_ws_connect``. They catch anything a mock can't:
+``sync_connect`` or ``async_connect``. They catch anything a mock can't:
 real connect/close handshakes, event-loop integration, socket-level EOF
 semantics, and the async keepalive task running against a real socket.
 
