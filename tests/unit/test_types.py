@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from soniox.types import (
     CreateTtsConfig,
@@ -152,3 +153,37 @@ def test_endpoint_arguments_win_over_the_environment(monkeypatch):
     client = SonioxClient(api_key="k", api_base_url="https://arg.example.com/v1")
 
     assert client.api_base_url == "https://arg.example.com/v1"
+
+
+def test_a_tts_stream_carries_the_callers_reference_id() -> None:
+    """
+    The server records it against the stream in the usage logs, and refuses a
+    field it does not know - probed live, where an unknown field answered 400
+    `invalid_request` and this one generated audio.
+    docs: api-reference/tts/websocket-api.mdx#parameters
+    """
+    config = RealtimeTTSConfig(
+        stream_id="s1",
+        model="tts-rt-v2",
+        language="en",
+        voice="Adrian",
+        audio_format="mp3",
+        client_reference_id="user-42",
+    )
+
+    assert config.model_dump(exclude_none=True)["client_reference_id"] == "user-42"
+    assert "client_reference_id" not in RealtimeTTSConfig(
+        stream_id="s1", model="tts-rt-v2", language="en", voice="Adrian", audio_format="mp3"
+    ).model_dump(exclude_none=True)
+
+
+def test_a_tts_reference_id_is_bounded_like_the_stt_one() -> None:
+    with pytest.raises(ValidationError):
+        RealtimeTTSConfig(
+            stream_id="s1",
+            model="tts-rt-v2",
+            language="en",
+            voice="Adrian",
+            audio_format="mp3",
+            client_reference_id="x" * 257,
+        )

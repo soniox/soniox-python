@@ -214,6 +214,9 @@ class RealtimeTTSConfig(BaseModel):
     return_timestamps: bool | None = None
     """Request character-to-audio timestamps on response events. Defaults to false."""
 
+    client_reference_id: str | None = Field(default=None, max_length=256)
+    """Optional tracking identifier (max 256 chars). Ignored with a temporary API key."""
+
 
 class RealtimeTTSTextMessage(BaseModel):
     """Text chunk message sent over realtime Text-to-Speech websocket."""
