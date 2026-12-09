@@ -236,9 +236,13 @@ class RealtimeSTTSession:
 
         Accepts either a single bytes object or an iterator yielding byte
         chunks (e.g. from `throttle_audio`). If `finish=True` (the default),
-        an end-of-audio signal is sent after the last chunk; pass
-        `finish=False` when you intend to send more audio later in the
-        same session.
+        an end-of-audio signal is sent after the last chunk, whichever of the
+        two was passed; pass `finish=False` when you intend to send more
+        audio later in the same session.
+
+        Without that signal the stream runs to its idle timeout, billed on
+        wall clock and holding a concurrent request slot.
+        docs: api-reference/stt/websocket-api.mdx#ending-the-stream
 
         Args:
             chunks: Raw bytes or an iterator of byte chunks.
@@ -246,11 +250,9 @@ class RealtimeSTTSession:
         """
         if isinstance(chunks, bytes):
             self.send_byte_chunk(chunks)
-            return
-
-        for chunk in chunks:
-            self.send_byte_chunk(chunk)
-
+        else:
+            for chunk in chunks:
+                self.send_byte_chunk(chunk)
         if finish:
             self.finish()
 

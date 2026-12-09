@@ -243,9 +243,13 @@ class AsyncRealtimeSTTSession:
 
         Accepts either a single bytes object or an async iterator yielding
         byte chunks (e.g. from `throttle_audio_async`). If `finish=True`
-        (the default), an end-of-audio signal is sent after the last chunk;
-        pass `finish=False` when you intend to send more audio later in the
-        same session.
+        (the default), an end-of-audio signal is sent after the last chunk,
+        whichever of the two was passed; pass `finish=False` when you intend
+        to send more audio later in the same session.
+
+        Without that signal the stream runs to its idle timeout, billed on
+        wall clock and holding a concurrent request slot.
+        docs: api-reference/stt/websocket-api.mdx#ending-the-stream
 
         Args:
             chunks: Raw bytes or an async iterator of byte chunks.
@@ -253,11 +257,9 @@ class AsyncRealtimeSTTSession:
         """
         if isinstance(chunks, bytes):
             await self.send_byte_chunk(chunks)
-            return
-
-        async for chunk in chunks:
-            await self.send_byte_chunk(chunk)
-
+        else:
+            async for chunk in chunks:
+                await self.send_byte_chunk(chunk)
         if finish:
             await self.finish()
 

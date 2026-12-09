@@ -228,6 +228,51 @@ def test_send_bytes_iterator_auto_finishes(client: SonioxClient) -> None:
     assert ws.sent_messages.count("") >= 1
 
 
+def test_send_bytes_of_plain_bytes_also_finishes(client: SonioxClient) -> None:
+    """
+    A plain `bytes` used to return before the end-of-audio signal, so the
+    stream ran to its idle timeout - billed on wall clock, holding a slot -
+    while the docstring promised the opposite.
+    """
+    ws = MockWebSocket()
+    ws.close_after_recv()
+
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
+        with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
+            session.send_bytes(b"abc")  # default finish=True
+            sent_before_close = list(ws.sent_messages)
+
+    assert b"abc" in sent_before_close
+    assert "" in sent_before_close, "the end of the audio went out with the audio"
+
+
+def test_send_bytes_of_plain_bytes_honours_finish_false(client: SonioxClient) -> None:
+    ws = MockWebSocket()
+    ws.close_after_recv()
+
+    with patch("soniox.realtime.stt.sync_connect", return_value=ws):
+        with client.realtime.stt.connect(config=RealtimeSTTConfig(model="v1")) as session:
+            session.send_bytes(b"abc", finish=False)
+            assert "" not in ws.sent_messages
+
+
+async def test_async_send_bytes_of_plain_bytes_also_finishes(
+    async_client: AsyncSonioxClient,
+) -> None:
+    ws = AsyncMockWebSocket()
+    ws.close_after_recv()
+
+    with patch("soniox.realtime.async_stt.async_connect", return_value=ws):
+        async with async_client.realtime.stt.connect(
+            config=RealtimeSTTConfig(model="v1")
+        ) as session:
+            await session.send_bytes(b"abc")
+            sent_before_close = list(ws.sent_messages)
+
+    assert b"abc" in sent_before_close
+    assert "" in sent_before_close
+
+
 def test_send_bytes_iterator_without_finish(client: SonioxClient) -> None:
     ws = MockWebSocket()
     ws.close_after_recv()
