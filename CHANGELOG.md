@@ -61,6 +61,8 @@ Examples:
 
 ## [Unreleased]
 
+## [2.13.0] - 15 dec 2026
+
 ### Added
 
 - Interactions (Omnio), for building voice agents and in-app assistants: `client.interactions` creates, resumes,
