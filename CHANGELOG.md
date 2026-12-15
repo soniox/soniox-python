@@ -63,6 +63,22 @@ Examples:
 
 ### Added
 
+- Interactions (Omnio), for building voice agents and in-app assistants: `client.interactions` creates, resumes,
+  lists, deletes and reads the transcript of an interaction, and
+  `client.realtime.interactions` runs the live session. Sync and async.
+- A live session sends the user's audio and typed text, reports app events and state,
+  answers Omnio's tool calls, and stops Omnio mid-sentence.
+- `simulate_playback=True` reports the playback position from a clock, for a caller
+  with no audio player to ask. Without it, report what your player played with
+  `report_position()`, or Omnio treats every output as unheard.
+- The WebRTC transport: `join_webrtc()` carries the audio on the peer connection's
+  tracks, and Soniox handles playback. Install the `webrtc`
+  extra for it. The sync session runs an event loop on a thread of its own, because
+  WebRTC here is `aiortc`, and yields Omnio's speech from
+  `receive_audio_chunks()`, as the Text-to-Speech sessions do.
+- `interactions.delete_all()` deletes every stored interaction, as `files.delete_all()`
+  does for files.
+
 ### Changed
 
 - Python 3.11 is now the minimum version. Python 3.10 reached end of life in October 2026.

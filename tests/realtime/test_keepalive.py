@@ -73,9 +73,7 @@ def test_keepalive_thread_stops_after_resume(
             session.resume()
             count_at_resume = sum(1 for m in ws.sent_messages if m == {"type": "keepalive"})
             time.sleep(0.05)
-            count_after_resume = sum(
-                1 for m in ws.sent_messages if m == {"type": "keepalive"}
-            )
+            count_after_resume = sum(1 for m in ws.sent_messages if m == {"type": "keepalive"})
 
     assert count_after_resume == count_at_resume
 

@@ -34,18 +34,14 @@ def test_stt_list_all_follows_cursor(client: SonioxClient) -> None:
     page1 = GetTranscriptionsResponse(
         transcriptions=[_transcription("t1")], next_page_cursor="cursor-2"
     )
-    page2 = GetTranscriptionsResponse(
-        transcriptions=[_transcription("t2")], next_page_cursor=None
-    )
+    page2 = GetTranscriptionsResponse(transcriptions=[_transcription("t2")], next_page_cursor=None)
     responses = iter(
         [
             Response(200, json=page1.model_dump(mode="json")),
             Response(200, json=page2.model_dump(mode="json")),
         ]
     )
-    route = respx.get(f"{BASE_URL}/transcriptions").mock(
-        side_effect=lambda req: next(responses)
-    )
+    route = respx.get(f"{BASE_URL}/transcriptions").mock(side_effect=lambda req: next(responses))
 
     items = list(client.stt.list_all(limit=2))
 

@@ -55,9 +55,7 @@ def test_wait_polls_until_completed(client: SonioxClient) -> None:
             Response(200, json=_transcription("completed")),
         ]
     )
-    route = respx.get(f"{BASE_URL}/transcriptions/t1").mock(
-        side_effect=lambda req: next(responses)
-    )
+    route = respx.get(f"{BASE_URL}/transcriptions/t1").mock(side_effect=lambda req: next(responses))
 
     with patch("time.sleep"):
         result = client.stt.wait("t1", interval_sec=0.0)
@@ -256,9 +254,7 @@ def test_transcribe_and_wait_with_tokens_deletes_when_requested(
     delete_f = respx.delete(f"{BASE_URL}/files/f1").mock(Response(204))
 
     with patch("time.sleep"):
-        client.stt.transcribe_and_wait_with_tokens(
-            audio_url=AUDIO_URL, delete_after=True
-        )
+        client.stt.transcribe_and_wait_with_tokens(audio_url=AUDIO_URL, delete_after=True)
 
     assert delete_t.called
     assert delete_f.called

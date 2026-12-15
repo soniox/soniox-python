@@ -28,9 +28,9 @@ class Operation:
     """A single OpenAPI operation paired with everything a test needs to mock it."""
 
     operation_id: str
-    http_method: str           # "GET" / "POST" / "DELETE"
-    url: str                   # fully qualified, with path params substituted
-    success_status: int        # 200, 201, or 204
+    http_method: str  # "GET" / "POST" / "DELETE"
+    url: str  # fully qualified, with path params substituted
+    success_status: int  # 200, 201, or 204
     response_model: type | None  # SDK Pydantic class, or None for 204
 
 

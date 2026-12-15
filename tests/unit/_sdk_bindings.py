@@ -103,8 +103,8 @@ SDK_BINDINGS: dict[str, SdkBinding] = {
         async_call=lambda c: c.stt.get_transcript(_ID),
     ),
     "get_models": SdkBinding(
-        sync_call=lambda c: c.models.list(),
-        async_call=lambda c: c.models.list(),
+        sync_call=lambda c: c.stt_models.list(),
+        async_call=lambda c: c.stt_models.list(),
     ),
     "get_tts_models": SdkBinding(
         sync_call=lambda c: c.tts_models.list(),
@@ -125,7 +125,9 @@ SDK_BINDINGS: dict[str, SdkBinding] = {
         async_call=lambda c: c.voices.count(),
     ),
     "create_voice": SdkBinding(
-        sync_call=lambda c: c.voices.create(BytesIO(b"audio-bytes"), name="Ada", filename="ada.mp3"),
+        sync_call=lambda c: c.voices.create(
+            BytesIO(b"audio-bytes"), name="Ada", filename="ada.mp3"
+        ),
         async_call=lambda c: c.voices.create(
             BytesIO(b"audio-bytes"), name="Ada", filename="ada.mp3"
         ),

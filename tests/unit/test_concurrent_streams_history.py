@@ -82,3 +82,18 @@ async def test_async_history_matches_sync(async_client: AsyncSonioxClient) -> No
 
     assert dict(route.calls.last.request.url.params)["period_sec"] == "3600"
     assert result.entries[0].period_sec == 60
+
+
+@respx.mock
+def test_history_takes_the_interaction_kind(client: SonioxClient) -> None:
+    # The server accepts `interaction` beside `stt` and `tts`, singular.
+    body = _response()
+    body["kind"] = "interaction"
+    route = respx.get(HISTORY_URL).mock(return_value=Response(200, json=body))
+
+    result = client.concurrency_limits.history(
+        START_TIME, END_TIME, period_sec=3600, kind="interaction"
+    )
+
+    assert dict(route.calls.last.request.url.params)["kind"] == "interaction"
+    assert result.kind == "interaction"

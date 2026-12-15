@@ -187,3 +187,42 @@ class InvalidWebhookSignatureError(SonioxError):
 
 class SonioxRealtimeError(SonioxError):
     """Errors raised by realtime workflows."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_type: str | None = None,
+        error_code: int | None = None,
+        request_id: str | None = None,
+    ) -> None:
+        """
+        Args:
+            message: Description of what went wrong.
+            error_type: The server's own name for the failure, to branch on.
+            error_code: The HTTP status the same failure carries over REST.
+            request_id: The server's id for the request, for a bug report.
+        """
+        super().__init__(message)
+        self.error_type: str | None = error_type
+        """The server's own name for the failure, such as `interaction_in_progress`."""
+
+        self.error_code: int | None = error_code
+        """The HTTP status the same failure carries over REST."""
+
+        self.request_id: str | None = request_id
+        """The server's id for the request, for a bug report."""
+
+
+class SonioxHandshakeRejectedError(SonioxRealtimeError):
+    """
+    The server refused the WebSocket handshake, before any message.
+
+    A realtime key without access gets 403 here, and a temp key that was
+    already used, has expired, or belongs to another interaction gets 401.
+    """
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail, error_code=status_code)
+        self.status_code: int = status_code
+        """The HTTP status the server refused the handshake with."""

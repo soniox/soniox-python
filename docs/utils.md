@@ -68,7 +68,7 @@ Stream audio into the session on a background thread.
 | ------ | ------ | ------ |
 | `session` | `RealtimeSTTSession` | Synchronous WebSocket session for a single real-time speech-to-text stream. |
 | `chunks` | `bytes \| Iterator[bytes]` | Audio chunks to stream to realtime transcription. |
-| `name` | `str \| None` | Name of the model. |
+| `name` | `str \| None` | - |
 | `daemon` | `bool` | - |
 
 **Returns**
@@ -94,7 +94,7 @@ Stream text into a realtime TTS session on a background thread.
 | `session` | `RealtimeTTSConnection \| RealtimeTTSStream` | Synchronous WebSocket connection for one realtime Text-to-Speech stream. |
 | `chunks` | `str \| Iterator[str]` | Audio chunks to stream to realtime transcription. |
 | `text_end` | `bool` | Whether this message marks the final text chunk for the stream. |
-| `name` | `str \| None` | Name of the model. |
+| `name` | `str \| None` | - |
 | `daemon` | `bool` | - |
 
 **Returns**

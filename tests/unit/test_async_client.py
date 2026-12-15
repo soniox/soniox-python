@@ -17,7 +17,6 @@ from soniox.errors import SonioxServerError
 from soniox.types import File, GetFilesResponse, GetTranscriptionsResponse
 from tests.helpers import BASE_URL, api_error_body, build
 
-
 # ---------------------------------------------------------------------------
 # Files
 # ---------------------------------------------------------------------------
@@ -220,9 +219,7 @@ async def test_async_stt_list_all_follows_cursor(async_client: AsyncSonioxClient
             Response(200, json=page2.model_dump(mode="json")),
         ]
     )
-    route = respx.get(f"{BASE_URL}/transcriptions").mock(
-        side_effect=lambda req: next(responses)
-    )
+    route = respx.get(f"{BASE_URL}/transcriptions").mock(side_effect=lambda req: next(responses))
 
     items = [t async for t in async_client.stt.list_all(limit=2)]
 

@@ -18,9 +18,7 @@ _AUDIO = b"RIFFsynth-audio"
 
 
 def _mock_tts_endpoint(content: bytes = _AUDIO) -> respx.Route:
-    return respx.post(f"{TTS_BASE_URL}/tts").mock(
-        return_value=Response(200, content=content)
-    )
+    return respx.post(f"{TTS_BASE_URL}/tts").mock(return_value=Response(200, content=content))
 
 
 @respx.mock

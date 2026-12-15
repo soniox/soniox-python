@@ -49,10 +49,38 @@ async def test_get_async(async_client: AsyncSonioxClient) -> None:
 def test_unlimited_returns_none(client: SonioxClient) -> None:
     """When a tier has no concurrency cap, limits.X should parse as None."""
     body = _response()
-    body["project"]["limits"] = {"transcribe_concurrent": None, "tts_concurrent": None}
+    body["project"]["limits"] = {
+        "transcribe_concurrent": None,
+        "tts_concurrent": None,
+        "interaction_concurrent": None,
+    }
     respx.get(CONCURRENCY_URL).mock(return_value=Response(200, json=body))
 
     result = client.concurrency_limits.get()
 
     assert result.project.limits.transcribe_concurrent is None
     assert result.project.limits.tts_concurrent is None
+    assert result.project.limits.interaction_concurrent is None
+
+
+@respx.mock
+def test_interactions_have_a_counter_and_a_limit_of_their_own(client: SonioxClient) -> None:
+    # One limit covers both transports, and it is not the STT or TTS counter:
+    # measured on dev, where a WebSocket join and a WebRTC join moved this one.
+    body = _response()
+    body["organization"]["current"] = {
+        "transcribe_concurrent": 0,
+        "tts_concurrent": 0,
+        "interaction_concurrent": 6,
+    }
+    body["organization"]["limits"] = {
+        "transcribe_concurrent": 10,
+        "tts_concurrent": 3,
+        "interaction_concurrent": 10,
+    }
+    respx.get(CONCURRENCY_URL).mock(return_value=Response(200, json=body))
+
+    result = client.concurrency_limits.get()
+
+    assert result.organization.current.interaction_concurrent == 6
+    assert result.organization.limits.interaction_concurrent == 10

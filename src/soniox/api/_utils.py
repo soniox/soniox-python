@@ -10,11 +10,15 @@ from pydantic import BaseModel
 
 from ..errors import SonioxAPIError, SonioxValidationError
 from ..types import (
+    CreateInteractionPayload,
     CreateTranscriptionConfig,
     CreateTranscriptionPayload,
     CreateTtsConfig,
     CreateTtsPayload,
+    InteractionConfig,
     LanguageCode,
+    ResumeInteractionConfig,
+    ResumeInteractionPayload,
     TranslationConfig,
 )
 
@@ -110,6 +114,26 @@ def build_create_payload(
             **config_data,
         }
     )
+
+
+def build_interaction_payload(
+    *,
+    config: InteractionConfig,
+    connect_timeout_ms: int | None,
+) -> CreateInteractionPayload:
+    body = config.model_dump(exclude_none=True)
+    body["connect_timeout_ms"] = connect_timeout_ms
+    return CreateInteractionPayload.model_validate(body)
+
+
+def build_resume_payload(
+    *,
+    config: ResumeInteractionConfig | None,
+    connect_timeout_ms: int | None,
+) -> ResumeInteractionPayload:
+    body = config.model_dump(exclude_none=True) if config else {}
+    body["connect_timeout_ms"] = connect_timeout_ms
+    return ResumeInteractionPayload.model_validate(body)
 
 
 def build_tts_payload(

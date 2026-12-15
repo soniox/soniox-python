@@ -761,7 +761,7 @@ async def test_async_realtime_stt_connect_requires_api_key(
 
 
 def test_sync_connect_puts_the_api_key_on_the_handshake() -> None:
-    with patch("soniox.realtime._transport.sync_ws_connect") as mock_connect:
+    with patch("soniox.realtime._transport.websocket.sync_ws_connect") as mock_connect:
         sync_connect("wss://example.test/transcribe", API_KEY, 7.0)
 
     assert mock_connect.call_args.args == ("wss://example.test/transcribe",)
@@ -773,7 +773,7 @@ def test_sync_connect_puts_the_api_key_on_the_handshake() -> None:
 
 async def test_async_connect_puts_the_api_key_on_the_handshake() -> None:
     with patch(
-        "soniox.realtime._transport.async_ws_connect", new_callable=AsyncMock
+        "soniox.realtime._transport.websocket.async_ws_connect", new_callable=AsyncMock
     ) as mock_connect:
         await async_connect("wss://example.test/transcribe", API_KEY, 7.0)
 
@@ -787,7 +787,7 @@ async def test_async_connect_puts_the_api_key_on_the_handshake() -> None:
 def test_sync_connect_turns_a_refusal_into_a_rejection() -> None:
     refusal = InvalidStatus(Response(401, "Unauthorized", Headers()))
 
-    with patch("soniox.realtime._transport.sync_ws_connect", side_effect=refusal):
+    with patch("soniox.realtime._transport.websocket.sync_ws_connect", side_effect=refusal):
         with pytest.raises(HandshakeRejectedError) as refused:
             sync_connect("wss://example.test/transcribe", API_KEY, 1.0)
 
@@ -798,7 +798,7 @@ def test_sync_connect_turns_a_refusal_into_a_rejection() -> None:
 def test_sync_connect_leaves_a_5xx_to_the_caller() -> None:
     busy = InvalidStatus(Response(500, "Internal Server Error", Headers()))
 
-    with patch("soniox.realtime._transport.sync_ws_connect", side_effect=busy):
+    with patch("soniox.realtime._transport.websocket.sync_ws_connect", side_effect=busy):
         with pytest.raises(InvalidStatus):
             sync_connect("wss://example.test/transcribe", API_KEY, 1.0)
 
@@ -807,7 +807,9 @@ async def test_async_connect_turns_a_refusal_into_a_rejection() -> None:
     refusal = InvalidStatus(Response(401, "Unauthorized", Headers()))
 
     with patch(
-        "soniox.realtime._transport.async_ws_connect", new_callable=AsyncMock, side_effect=refusal
+        "soniox.realtime._transport.websocket.async_ws_connect",
+        new_callable=AsyncMock,
+        side_effect=refusal,
     ):
         with pytest.raises(HandshakeRejectedError) as refused:
             await async_connect("wss://example.test/transcribe", API_KEY, 1.0)
@@ -820,7 +822,9 @@ async def test_async_connect_leaves_a_5xx_to_the_caller() -> None:
     busy = InvalidStatus(Response(500, "Internal Server Error", Headers()))
 
     with patch(
-        "soniox.realtime._transport.async_ws_connect", new_callable=AsyncMock, side_effect=busy
+        "soniox.realtime._transport.websocket.async_ws_connect",
+        new_callable=AsyncMock,
+        side_effect=busy,
     ):
         with pytest.raises(InvalidStatus):
             await async_connect("wss://example.test/transcribe", API_KEY, 1.0)

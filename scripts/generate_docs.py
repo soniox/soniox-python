@@ -23,9 +23,11 @@ ASYNC_CLASS_SPECS = [
     ("soniox.api.async_files", "AsyncFilesAPI"),
     ("soniox.api.async_stt", "AsyncSttAPI"),
     ("soniox.api.async_tts", "AsyncTtsAPI"),
-    ("soniox.api.async_tts_models", "AsyncTtsModelsAPI"),
+    ("soniox.api.async_models", "AsyncTtsModelsAPI"),
     ("soniox.api.async_voices", "AsyncVoicesAPI"),
     ("soniox.api.async_models", "AsyncModelsAPI"),
+    ("soniox.api.async_models", "AsyncInteractionModelsAPI"),
+    ("soniox.api.async_interactions", "AsyncInteractionsAPI"),
     ("soniox.api.async_usage_logs", "AsyncUsageLogsAPI"),
     ("soniox.api.async_usage", "AsyncUsageAPI"),
     ("soniox.api.async_concurrency_limits", "AsyncConcurrencyLimitsAPI"),
@@ -59,6 +61,12 @@ REALTIME_CLASS_SPECS = [
     ("soniox.realtime.async_tts", "AsyncRealtimeTTSMultiplexedConnection"),
     ("soniox.realtime.tts", "RealtimeTTSStream"),
     ("soniox.realtime.async_tts", "AsyncRealtimeTTSStream"),
+    ("soniox.realtime.interactions", "RealtimeInteractionsClient"),
+    ("soniox.realtime.async_interactions", "AsyncRealtimeInteractionsClient"),
+    ("soniox.realtime.interactions", "RealtimeInteractionSession"),
+    ("soniox.realtime.async_interactions", "AsyncRealtimeInteractionSession"),
+    ("soniox.realtime.interactions", "RealtimeInteractionWebRTCSession"),
+    ("soniox.realtime.async_interactions", "AsyncRealtimeInteractionWebRTCSession"),
 ]
 
 TYPES_INIT_PATH = Path("./src/soniox/types/__init__.py")
@@ -504,13 +512,19 @@ def get_global_type_field_docs() -> dict[str, dict[str, str]]:
 
 
 def _pick_best_description(descriptions: list[str]) -> str:
-    cleaned = [clean_paragraph_block(d) for d in descriptions if d and clean_paragraph_block(d)]
-    if not cleaned:
+    """
+    The one description every class that has this field name gives it.
+
+    A field name is only a reliable key when the whole package uses it for one
+    thing: `voice` is a voice everywhere. Where classes disagree, the name says
+    nothing, and the most common answer is a guess that reads as fact. The
+    generator leaves those empty instead: `FunctionTool.name` was documented as
+    "Name of the model." this way.
+    """
+    cleaned = {clean_paragraph_block(d) for d in descriptions if d and clean_paragraph_block(d)}
+    if len(cleaned) != 1:
         return ""
-    frequency: dict[str, int] = {}
-    for desc in cleaned:
-        frequency[desc] = frequency.get(desc, 0) + 1
-    return sorted(cleaned, key=lambda d: (frequency[d], len(d), d), reverse=True)[0]
+    return cleaned.pop()
 
 
 def get_global_field_name_docs() -> dict[str, str]:

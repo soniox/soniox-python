@@ -4,6 +4,11 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from ..types.realtime import RealtimeEvent, RealtimeSTTConfig, RealtimeTTSConfig, RealtimeTTSEvent
+from .interactions import (
+    RealtimeInteractionsClient,
+    RealtimeInteractionSession,
+    RealtimeInteractionWebRTCSession,
+)
 from .stt import RealtimeSTTClient, RealtimeSTTSession
 from .tts import (
     RealtimeTTSClient,
@@ -14,6 +19,11 @@ from .tts import (
 
 if TYPE_CHECKING:
     from ..client import AsyncSonioxClient, SonioxClient
+    from .async_interactions import (
+        AsyncRealtimeInteractionsClient,
+        AsyncRealtimeInteractionSession,
+        AsyncRealtimeInteractionWebRTCSession,
+    )
     from .async_stt import (
         AsyncRealtimeSTTClient,
         AsyncRealtimeSTTSession,
@@ -23,6 +33,11 @@ if TYPE_CHECKING:
         AsyncRealtimeTTSConnection,
         AsyncRealtimeTTSMultiplexedConnection,
         AsyncRealtimeTTSStream,
+    )
+    from .interactions import (
+        RealtimeInteractionsClient,
+        RealtimeInteractionSession,
+        RealtimeInteractionWebRTCSession,
     )
     from .stt import RealtimeSTTClient, RealtimeSTTSession
     from .tts import (
@@ -34,6 +49,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "RealtimeAPI",
+    "RealtimeInteractionsClient",
+    "RealtimeInteractionSession",
+    "RealtimeInteractionWebRTCSession",
     "RealtimeEvent",
     "RealtimeSTTClient",
     "RealtimeSTTSession",
@@ -45,6 +63,9 @@ __all__ = [
     "RealtimeTTSConfig",
     "RealtimeTTSEvent",
     "AsyncRealtimeAPI",
+    "AsyncRealtimeInteractionsClient",
+    "AsyncRealtimeInteractionSession",
+    "AsyncRealtimeInteractionWebRTCSession",
     "AsyncRealtimeSTTClient",
     "AsyncRealtimeSTTSession",
     "AsyncRealtimeTTSClient",
@@ -59,6 +80,12 @@ class AsyncRealtimeAPI:
 
     def __init__(self, client: AsyncSonioxClient) -> None:
         self._client = client
+
+    @cached_property
+    def interactions(self) -> AsyncRealtimeInteractionsClient:
+        from .async_interactions import AsyncRealtimeInteractionsClient
+
+        return AsyncRealtimeInteractionsClient(self._client)
 
     @cached_property
     def stt(self) -> AsyncRealtimeSTTClient:
@@ -78,6 +105,12 @@ class RealtimeAPI:
 
     def __init__(self, client: SonioxClient) -> None:
         self._client = client
+
+    @cached_property
+    def interactions(self) -> RealtimeInteractionsClient:
+        from .interactions import RealtimeInteractionsClient
+
+        return RealtimeInteractionsClient(self._client)
 
     @cached_property
     def stt(self) -> RealtimeSTTClient:

@@ -7,6 +7,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from typing_extensions import deprecated
 
 from soniox.errors import SonioxValidationError
 
@@ -14,11 +15,15 @@ if TYPE_CHECKING:
     from .api.async_auth import AsyncAuthAPI
     from .api.async_concurrency_limits import AsyncConcurrencyLimitsAPI
     from .api.async_files import AsyncFilesAPI
-    from .api.async_models import AsyncModelsAPI
+    from .api.async_interactions import AsyncInteractionsAPI
+    from .api.async_models import (
+        AsyncInteractionModelsAPI,
+        AsyncModelsAPI,
+        AsyncTtsModelsAPI,
+    )
     from .api.async_organization import AsyncOrganizationAPI
     from .api.async_stt import AsyncSttAPI
     from .api.async_tts import AsyncTtsAPI
-    from .api.async_tts_models import AsyncTtsModelsAPI
     from .api.async_usage import AsyncUsageAPI
     from .api.async_usage_logs import AsyncUsageLogsAPI
     from .api.async_voices import AsyncVoicesAPI
@@ -26,11 +31,11 @@ if TYPE_CHECKING:
     from .api.auth import AuthAPI
     from .api.concurrency_limits import ConcurrencyLimitsAPI
     from .api.files import FilesAPI
-    from .api.models import ModelsAPI
+    from .api.interactions import InteractionsAPI
+    from .api.models import InteractionModelsAPI, ModelsAPI, TtsModelsAPI
     from .api.organization import OrganizationAPI
     from .api.stt import SttAPI
     from .api.tts import TtsAPI
-    from .api.tts_models import TtsModelsAPI
     from .api.usage import UsageAPI
     from .api.usage_logs import UsageLogsAPI
     from .api.voices import VoicesAPI
@@ -41,6 +46,9 @@ _DEFAULT_API_BASE_URL = "https://api.soniox.com/v1"
 _DEFAULT_WEBSOCKET_BASE_URL = "wss://stt-rt.soniox.com/transcribe-websocket"
 _DEFAULT_TTS_API_BASE_URL = "https://tts-rt.soniox.com"
 _DEFAULT_TTS_WEBSOCKET_BASE_URL = "wss://tts-rt.soniox.com/tts-websocket"
+_DEFAULT_INTERACTIONS_WEBSOCKET_BASE_URL = (
+    "wss://interactions-rt.soniox.com/v1/interactions-websocket"
+)
 _DEFAULT_TIMEOUT_SEC = 30.0
 
 
@@ -49,8 +57,9 @@ class _BaseSonioxClient:
 
     Each endpoint falls back to an environment variable before the default, so
     a deployment can be selected without touching code: `SONIOX_API_KEY`,
-    `SONIOX_API_BASE_URL`, `SONIOX_WS_URL`, `SONIOX_TTS_API_URL` and
-    `SONIOX_TTS_WS_URL`. An argument always wins over the environment.
+    `SONIOX_API_BASE_URL`, `SONIOX_WS_URL`, `SONIOX_TTS_API_URL`,
+    `SONIOX_TTS_WS_URL` and `SONIOX_INTERACTIONS_WS_URL`. An argument always
+    wins over the environment.
     """
 
     def __init__(
@@ -61,6 +70,7 @@ class _BaseSonioxClient:
         websocket_base_url: str | None = None,
         tts_api_base_url: str | None = None,
         tts_websocket_base_url: str | None = None,
+        interactions_websocket_base_url: str | None = None,
         timeout_sec: float | None = None,
         webhook_secret: str | None = None,
         webhook_signature_header: str | None = None,
@@ -80,6 +90,9 @@ class _BaseSonioxClient:
         )
         self.tts_websocket_base_url = tts_websocket_base_url or os.environ.get(
             "SONIOX_TTS_WS_URL", _DEFAULT_TTS_WEBSOCKET_BASE_URL
+        )
+        self.interactions_websocket_base_url = interactions_websocket_base_url or os.environ.get(
+            "SONIOX_INTERACTIONS_WS_URL", _DEFAULT_INTERACTIONS_WEBSOCKET_BASE_URL
         )
         self.timeout_sec = timeout_sec if timeout_sec is not None else _DEFAULT_TIMEOUT_SEC
         self.webhook_secret = webhook_secret
@@ -102,6 +115,7 @@ class SonioxClient(_BaseSonioxClient):
         websocket_base_url: str | None = None,
         tts_api_base_url: str | None = None,
         tts_websocket_base_url: str | None = None,
+        interactions_websocket_base_url: str | None = None,
         timeout_sec: float | None = None,
         webhook_secret: str | None = None,
         webhook_signature_header: str | None = None,
@@ -113,6 +127,7 @@ class SonioxClient(_BaseSonioxClient):
             websocket_base_url=websocket_base_url,
             tts_api_base_url=tts_api_base_url,
             tts_websocket_base_url=tts_websocket_base_url,
+            interactions_websocket_base_url=interactions_websocket_base_url,
             timeout_sec=timeout_sec,
             webhook_secret=webhook_secret,
             webhook_signature_header=webhook_signature_header,
@@ -152,6 +167,13 @@ class SonioxClient(_BaseSonioxClient):
         return FilesAPI(self)
 
     @cached_property
+    def interactions(self) -> InteractionsAPI:
+        """Interactions API namespace, where Omnio conversations are created."""
+        from .api.interactions import InteractionsAPI
+
+        return InteractionsAPI(self)
+
+    @cached_property
     def stt(self) -> SttAPI:
         """Speech-to-text API namespace."""
         from .api.stt import SttAPI
@@ -166,16 +188,29 @@ class SonioxClient(_BaseSonioxClient):
         return TtsAPI(self)
 
     @cached_property
-    def models(self) -> ModelsAPI:
+    def stt_models(self) -> ModelsAPI:
         """Speech-to-text model listing API namespace."""
         from .api.models import ModelsAPI
 
         return ModelsAPI(self)
 
     @cached_property
+    @deprecated("Use client.stt_models instead; this name will be removed.")
+    def models(self) -> ModelsAPI:
+        """Deprecated: use `stt_models`, which says which models it lists."""
+        return self.stt_models
+
+    @cached_property
+    def interaction_models(self) -> InteractionModelsAPI:
+        """Interaction model listing API namespace."""
+        from .api.models import InteractionModelsAPI
+
+        return InteractionModelsAPI(self)
+
+    @cached_property
     def tts_models(self) -> TtsModelsAPI:
         """Text-to-Speech model listing API namespace."""
-        from .api.tts_models import TtsModelsAPI
+        from .api.models import TtsModelsAPI
 
         return TtsModelsAPI(self)
 
@@ -265,6 +300,7 @@ class AsyncSonioxClient(_BaseSonioxClient):
         websocket_base_url: str | None = None,
         tts_api_base_url: str | None = None,
         tts_websocket_base_url: str | None = None,
+        interactions_websocket_base_url: str | None = None,
         timeout_sec: float | None = None,
         webhook_secret: str | None = None,
         webhook_signature_header: str | None = None,
@@ -276,6 +312,7 @@ class AsyncSonioxClient(_BaseSonioxClient):
             websocket_base_url=websocket_base_url,
             tts_api_base_url=tts_api_base_url,
             tts_websocket_base_url=tts_websocket_base_url,
+            interactions_websocket_base_url=interactions_websocket_base_url,
             timeout_sec=timeout_sec,
             webhook_secret=webhook_secret,
             webhook_signature_header=webhook_signature_header,
@@ -315,6 +352,13 @@ class AsyncSonioxClient(_BaseSonioxClient):
         return AsyncFilesAPI(self)
 
     @cached_property
+    def interactions(self) -> AsyncInteractionsAPI:
+        """Interactions API namespace, where Omnio conversations are created."""
+        from .api.async_interactions import AsyncInteractionsAPI
+
+        return AsyncInteractionsAPI(self)
+
+    @cached_property
     def stt(self) -> AsyncSttAPI:
         """Speech-to-text API namespace."""
         from .api.async_stt import AsyncSttAPI
@@ -329,16 +373,31 @@ class AsyncSonioxClient(_BaseSonioxClient):
         return AsyncTtsAPI(self)
 
     @cached_property
-    def models(self) -> AsyncModelsAPI:
+    def stt_models(self) -> AsyncModelsAPI:
         """Speech-to-text model listing API namespace."""
-        from .api.async_models import AsyncModelsAPI
+        from .api.async_models import (
+            AsyncModelsAPI,
+        )
 
         return AsyncModelsAPI(self)
 
     @cached_property
+    @deprecated("Use client.stt_models instead; this name will be removed.")
+    def models(self) -> AsyncModelsAPI:
+        """Deprecated: use `stt_models`, which says which models it lists."""
+        return self.stt_models
+
+    @cached_property
+    def interaction_models(self) -> AsyncInteractionModelsAPI:
+        """Interaction model listing API namespace."""
+        from .api.async_models import AsyncInteractionModelsAPI
+
+        return AsyncInteractionModelsAPI(self)
+
+    @cached_property
     def tts_models(self) -> AsyncTtsModelsAPI:
         """Text-to-Speech model listing API namespace."""
-        from .api.async_tts_models import AsyncTtsModelsAPI
+        from .api.async_models import AsyncTtsModelsAPI
 
         return AsyncTtsModelsAPI(self)
 

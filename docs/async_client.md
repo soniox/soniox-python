@@ -1,7 +1,7 @@
 ---
 title: "Async Client"
 description: "Soniox Python SDK - Async Client Reference"
-keywords: "AsyncSonioxClient, AsyncFilesAPI, AsyncSttAPI, AsyncTtsAPI, AsyncTtsModelsAPI, AsyncVoicesAPI, AsyncModelsAPI, AsyncUsageLogsAPI, AsyncUsageAPI, AsyncConcurrencyLimitsAPI, AsyncOrganizationAPI, AsyncAuthAPI, AsyncSonioxWebhooksAPI"
+keywords: "AsyncSonioxClient, AsyncFilesAPI, AsyncSttAPI, AsyncTtsAPI, AsyncTtsModelsAPI, AsyncVoicesAPI, AsyncModelsAPI, AsyncInteractionModelsAPI, AsyncInteractionsAPI, AsyncUsageLogsAPI, AsyncUsageAPI, AsyncConcurrencyLimitsAPI, AsyncOrganizationAPI, AsyncAuthAPI, AsyncSonioxWebhooksAPI"
 ---
 
 ---
@@ -19,7 +19,7 @@ Asynchronous Soniox REST client exposing HTTP and realtime helpers.
 ### Constructor
 
 ```python
-AsyncSonioxClient(api_key: str | None = None, api_base_url: str | None = None, websocket_base_url: str | None = None, tts_api_base_url: str | None = None, tts_websocket_base_url: str | None = None, timeout_sec: float | None = None, webhook_secret: str | None = None, webhook_signature_header: str | None = None, **client_kwargs: Any)
+AsyncSonioxClient(api_key: str | None = None, api_base_url: str | None = None, websocket_base_url: str | None = None, tts_api_base_url: str | None = None, tts_websocket_base_url: str | None = None, interactions_websocket_base_url: str | None = None, timeout_sec: float | None = None, webhook_secret: str | None = None, webhook_signature_header: str | None = None, **client_kwargs: Any)
 ```
 
 **Parameters**
@@ -31,6 +31,7 @@ AsyncSonioxClient(api_key: str | None = None, api_base_url: str | None = None, w
 | `websocket_base_url` | `str \| None` | Base URL for Soniox realtime WebSocket endpoint. |
 | `tts_api_base_url` | `str \| None` | Base URL for Soniox Text-to-Speech REST API requests. |
 | `tts_websocket_base_url` | `str \| None` | Base URL for Soniox Text-to-Speech realtime WebSocket endpoint. |
+| `interactions_websocket_base_url` | `str \| None` | - |
 | `timeout_sec` | `float \| None` | Maximum wait time in seconds. |
 | `webhook_secret` | `str \| None` | Webhook secret used for signature verification. |
 | `webhook_signature_header` | `str \| None` | Webhook signature header name. |
@@ -47,9 +48,12 @@ AsyncSonioxClient(api_key: str | None = None, api_base_url: str | None = None, w
 | Property | Type | Description |
 | ------ | ------ | ------ |
 | `files` | `AsyncFilesAPI` | File upload and management API namespace. |
+| `interactions` | `AsyncInteractionsAPI` | Interactions API namespace, where Omnio conversations are created. |
 | `stt` | `AsyncSttAPI` | Speech-to-text API namespace. |
 | `tts` | `AsyncTtsAPI` | Text-to-Speech API namespace. |
-| `models` | `AsyncModelsAPI` | Speech-to-text model listing API namespace. |
+| `stt_models` | `AsyncModelsAPI` | Speech-to-text model listing API namespace. |
+| `models` | `AsyncModelsAPI` | Deprecated: use `stt_models`, which says which models it lists. |
+| `interaction_models` | `AsyncInteractionModelsAPI` | Interaction model listing API namespace. |
 | `tts_models` | `AsyncTtsModelsAPI` | Text-to-Speech model listing API namespace. |
 | `voices` | `AsyncVoicesAPI` | Voice cloning, shared voice listing and voice management API namespace. |
 | `usage_logs` | `AsyncUsageLogsAPI` | Per-request usage log API namespace. |
@@ -1267,11 +1271,11 @@ Performs a POST request to the TTS REST endpoint.
 
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `text` | `str` | Longer free-form background text, prior interaction history, reference documents, or meeting notes. |
-| `voice` | `str` | Voice identifier to generate speech audio with. |
+| `text` | `str` | - |
+| `voice` | `str` | - |
 | `model` | `str` | Speech-to-text model to use. |
 | `config` | `CreateTtsConfig \| None` | Configuration options for this operation. |
-| `language` | `str \| None` | Language code for Text-to-Speech (e.g., "en"). |
+| `language` | `str \| None` | - |
 | `audio_format` | `TtsAudioFormat \| None` | Audio format for realtime transcription. |
 | `sample_rate` | `TtsSampleRate \| None` | Audio sample rate in Hz. |
 | `bitrate` | `TtsBitrate \| None` | Output bitrate in bits-per-second for compressed formats. |
@@ -1304,12 +1308,12 @@ Generate speech audio from text and write the audio bytes to a file-like output.
 
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `output` | `BinaryIO \| Path \| str` | - |
-| `text` | `str` | Longer free-form background text, prior interaction history, reference documents, or meeting notes. |
-| `voice` | `str` | Voice identifier to generate speech audio with. |
+| `output` | `BinaryIO \| Path \| str` | What the tool returned, or the error that stopped it. |
+| `text` | `str` | - |
+| `voice` | `str` | - |
 | `model` | `str` | Speech-to-text model to use. |
 | `config` | `CreateTtsConfig \| None` | Configuration options for this operation. |
-| `language` | `str \| None` | Language code for Text-to-Speech (e.g., "en"). |
+| `language` | `str \| None` | - |
 | `audio_format` | `TtsAudioFormat \| None` | Audio format for realtime transcription. |
 | `sample_rate` | `TtsSampleRate \| None` | Audio sample rate in Hz. |
 | `bitrate` | `TtsBitrate \| None` | Output bitrate in bits-per-second for compressed formats. |
@@ -1352,7 +1356,7 @@ list() -> GetTtsModelsResponse
 
 List available Text-to-Speech models.
 
-Performs a GET request to ``/tts-models``.
+Performs a GET request to `/tts-models`.
 
 **Returns**
 
@@ -1472,7 +1476,7 @@ Voice: The next voice object from the API.
 ### list_shared()
 
 ```python
-list_shared(model: str, *, gender: TtsVoiceGender | None = None, age: TtsVoiceAge | None = None, accent: str | None = None, use_case: list[str] | None = None, style: list[str] | None = None, limit: int = 100, cursor: str | None = None) -> GetSharedVoicesResponse
+list_shared(model: str, *, gender: TtsVoiceGender | None = None, age: TtsVoiceAge | None = None, accent: str | None = None, use_case: builtins.list[str] | None = None, style: builtins.list[str] | None = None, limit: int = 100, cursor: str | None = None) -> GetSharedVoicesResponse
 ```
 
 List the shared voices built into a Text-to-Speech model.
@@ -1488,8 +1492,8 @@ For voices you cloned yourself, use ``list()``.
 | `gender` | `TtsVoiceGender \| None` | Only return voices of this gender. |
 | `age` | `TtsVoiceAge \| None` | Only return voices of this age. |
 | `accent` | `str \| None` | Only return voices with this accent. |
-| `use_case` | `list[str] \| None` | Only return voices tagged with every listed use case. |
-| `style` | `list[str] \| None` | Only return voices tagged with every listed style. |
+| `use_case` | `builtins.list[str] \| None` | Only return voices tagged with every listed use case. |
+| `style` | `builtins.list[str] \| None` | Only return voices tagged with every listed style. |
 | `limit` | `int` | Maximum number of voices to return (1-200). |
 | `cursor` | `str \| None` | Pagination cursor. Pass the same filters alongside it; the cursor points into the filtered list, not the whole catalogue. |
 
@@ -1508,7 +1512,7 @@ For voices you cloned yourself, use ``list()``.
 ### list_all_shared()
 
 ```python
-list_all_shared(model: str, *, gender: TtsVoiceGender | None = None, age: TtsVoiceAge | None = None, accent: str | None = None, use_case: list[str] | None = None, style: list[str] | None = None, limit: int = 100) -> AsyncGenerator[TtsVoiceDetails, None]
+list_all_shared(model: str, *, gender: TtsVoiceGender | None = None, age: TtsVoiceAge | None = None, accent: str | None = None, use_case: builtins.list[str] | None = None, style: builtins.list[str] | None = None, limit: int = 100) -> AsyncGenerator[TtsVoiceDetails, None]
 ```
 
 Iterate through all shared voices of a Text-to-Speech model across all pages.
@@ -1523,8 +1527,8 @@ Accepts the same filters as ``list_shared()``; they are sent with every page.
 | `gender` | `TtsVoiceGender \| None` | Only return voices of this gender. |
 | `age` | `TtsVoiceAge \| None` | Only return voices of this age. |
 | `accent` | `str \| None` | Only return voices with this accent. |
-| `use_case` | `list[str] \| None` | Only return voices tagged with every listed use case. |
-| `style` | `list[str] \| None` | Only return voices tagged with every listed style. |
+| `use_case` | `builtins.list[str] \| None` | Only return voices tagged with every listed use case. |
+| `style` | `builtins.list[str] \| None` | Only return voices tagged with every listed style. |
 | `limit` | `int` | Maximum number of voices to return. |
 
 **Yields**
@@ -1612,7 +1616,7 @@ Performs a multipart POST request to ``/voices``.
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
 | `file` | `BinaryIO \| bytes \| Path \| str` | File input to upload or transcribe. |
-| `name` | `str` | Name of the model. |
+| `name` | `str` | - |
 | `filename` | `str \| None` | Filename associated with uploaded file data. |
 
 **Returns**
@@ -1740,13 +1744,383 @@ AsyncModelsAPI(client: AsyncSonioxClient)
 list() -> GetModelsResponse
 ```
 
-List available models.
+List available speech-to-text models.
 
-Performs a GET request to ``/models``.
+Performs a GET request to `/models`.
 
 **Returns**
 
 `GetModelsResponse`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+---
+
+## AsyncInteractionModelsAPI
+
+<a id="asyncinteractionmodelsapi-constructor"></a>
+
+### Constructor
+
+```python
+AsyncInteractionModelsAPI(client: AsyncSonioxClient)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `client` | `AsyncSonioxClient` | Soniox client instance. |
+
+**Returns**
+
+`None`
+
+<a id="asyncinteractionmodelsapi-list"></a>
+
+### list()
+
+```python
+list() -> GetInteractionModelsResponse
+```
+
+List available interaction models, with the voices and languages of each.
+
+Performs a GET request to `/interaction-models`.
+
+**Returns**
+
+`GetInteractionModelsResponse`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+---
+
+## AsyncInteractionsAPI
+
+<a id="asyncinteractionsapi-constructor"></a>
+
+### Constructor
+
+```python
+AsyncInteractionsAPI(client: AsyncSonioxClient)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `client` | `AsyncSonioxClient` | Soniox client instance. |
+
+**Returns**
+
+`None`
+
+<a id="asyncinteractionsapi-create"></a>
+
+### create()
+
+```python
+create(*, config: InteractionConfig, connect_timeout_ms: int | None = None) -> CreateInteractionResponse
+```
+
+Create an interaction for a client to connect to.
+
+Performs a POST request to `/interactions`.
+
+The interaction waits for one connection, which must arrive within
+`connect_timeout_ms`, 60 seconds by default and an hour at most.
+Nobody connecting leaves the interaction rejected, unbilled and not
+resumable.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `config` | `InteractionConfig` | What the interaction is: the model, the instructions, the voice, the tools, the audio formats. |
+| `connect_timeout_ms` | `int \| None` | How long the temporary key admits a connection. |
+
+**Returns**
+
+`CreateInteractionResponse`
+
+The id of the interaction, and the URL and key a client connects with.
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-resume"></a>
+
+### resume()
+
+```python
+resume(interaction_id: str, *, config: ResumeInteractionConfig | None = None, connect_timeout_ms: int | None = None) -> CreateInteractionResponse
+```
+
+Continue an ended interaction in a new one.
+
+Performs a POST request to `/interactions/{interaction_id}/resume`.
+
+Omnio reads the earlier conversation and carries on. The new
+interaction inherits the model, instructions, voice, tools, languages
+and audio formats of the one it resumes.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The ended interaction to continue. Soniox resumes only an interaction that ended and that a client connected to. |
+| `config` | `ResumeInteractionConfig \| None` | The fields that describe the new connection, such as the opening and the state of the application now. |
+| `connect_timeout_ms` | `int \| None` | How long the temporary key admits a connection. |
+
+**Returns**
+
+`CreateInteractionResponse`
+
+A new interaction that continues the one named.
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-get"></a>
+
+### get()
+
+```python
+get(interaction_id: str) -> InteractionResponse
+```
+
+Read a stored interaction, with the configuration it ran with.
+
+Performs a GET request to `/interactions/{interaction_id}`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The ended interaction to continue. Soniox resumes only an interaction that ended and that a client connected to. |
+
+**Returns**
+
+`InteractionResponse`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-get_or_none"></a>
+
+### get_or_none()
+
+```python
+get_or_none(interaction_id: str) -> InteractionResponse | None
+```
+
+Read a stored interaction, or None when it does not exist.
+
+Performs a GET request to `/interactions/{interaction_id}`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The ended interaction to continue. Soniox resumes only an interaction that ended and that a client connected to. |
+
+**Returns**
+
+`InteractionResponse | None`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-list"></a>
+
+### list()
+
+```python
+list(limit: int = 100, cursor: str | None = None) -> ListInteractionsResponse
+```
+
+List stored interactions, one page at a time.
+
+Performs a GET request to `/interactions`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `limit` | `int` | How many items the server returns per request. |
+| `cursor` | `str \| None` | Pagination cursor for the next page. |
+
+**Returns**
+
+`ListInteractionsResponse`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-list_all"></a>
+
+### list_all()
+
+```python
+list_all(limit: int = 100) -> AsyncGenerator[InteractionSummary, None]
+```
+
+Yield every stored interaction, following the pages.
+
+Performs a GET request to `/interactions`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `limit` | `int` | How many items the server returns per request. |
+
+**Returns**
+
+`AsyncGenerator[InteractionSummary, None]`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-delete"></a>
+
+### delete()
+
+```python
+delete(interaction_id: str, *, detach_continuations: bool | None = None) -> None
+```
+
+Delete a stored interaction, with its transcript.
+
+Performs a DELETE request to `/interactions/{interaction_id}`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The interaction to delete. |
+| `detach_continuations` | `bool \| None` | Keep the interactions that continue this one, with their `resumed_from` cleared. |
+
+**Returns**
+
+`None`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-delete_if_exists"></a>
+
+### delete_if_exists()
+
+```python
+delete_if_exists(interaction_id: str, *, detach_continuations: bool | None = None) -> None
+```
+
+Delete a stored interaction, and do nothing when it does not exist.
+
+Performs a DELETE request to `/interactions/{interaction_id}`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The ended interaction to continue. Soniox resumes only an interaction that ended and that a client connected to. |
+| `detach_continuations` | `bool \| None` | Keep the interactions that continue this one, with their `resumed_from` cleared. |
+
+**Returns**
+
+`None`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-delete_all"></a>
+
+### delete_all()
+
+```python
+delete_all(limit: int = 100) -> None
+```
+
+Delete every stored interaction, with their transcripts.
+
+Follows the pages and deletes each one, continuations detached, so a
+resumed interaction does not hold up the one it resumed. Stops and
+raises on the first deletion the server refuses: an interaction still
+in progress cannot be deleted, and this stops there.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `limit` | `int` | How many items the server returns per request. |
+
+**Returns**
+
+`None`
+
+**Raises**
+
+- `SonioxAPIError` When the API returns an error.
+
+***
+
+<a id="asyncinteractionsapi-get_transcript"></a>
+
+### get_transcript()
+
+```python
+get_transcript(interaction_id: str, *, limit: int = 100, sort: InteractionTranscriptSort | None = None) -> AsyncGenerator[TranscriptItem, None]
+```
+
+Yield every item of an interaction's transcript.
+
+Performs a GET request to `/interactions/{interaction_id}/transcript`
+for each page, and stops where the caller stops reading.
+
+The items are that interaction's own. For the whole conversation,
+follow `resumed_from` back through the chain and read each transcript.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The interaction whose transcript to read. |
+| `limit` | `int` | How many items the server returns per request. |
+| `sort` | `InteractionTranscriptSort \| None` | The order of the items, oldest or newest first. |
+
+**Returns**
+
+`AsyncGenerator[TranscriptItem, None]`
 
 **Raises**
 

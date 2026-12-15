@@ -61,9 +61,16 @@ def test_count(client: SonioxClient) -> None:
 @respx.mock
 def test_get_or_none_returns_none_on_404(client: SonioxClient) -> None:
     respx.get(f"{BASE}/voices/missing").mock(
-        return_value=Response(404, json={"status_code": 404, "error_type": "not_found",
-                                         "message": "x", "validation_errors": [],
-                                         "request_id": "r"})
+        return_value=Response(
+            404,
+            json={
+                "status_code": 404,
+                "error_type": "not_found",
+                "message": "x",
+                "validation_errors": [],
+                "request_id": "r",
+            },
+        )
     )
     assert client.voices.get_or_none("missing") is None
 
@@ -106,9 +113,16 @@ def test_recompute_omits_model_when_none(client: SonioxClient) -> None:
 @respx.mock
 def test_delete_if_exists_ignores_404(client: SonioxClient) -> None:
     respx.delete(f"{BASE}/voices/gone").mock(
-        return_value=Response(404, json={"status_code": 404, "error_type": "not_found",
-                                         "message": "x", "validation_errors": [],
-                                         "request_id": "r"})
+        return_value=Response(
+            404,
+            json={
+                "status_code": 404,
+                "error_type": "not_found",
+                "message": "x",
+                "validation_errors": [],
+                "request_id": "r",
+            },
+        )
     )
     assert client.voices.delete_if_exists("gone") is None
 

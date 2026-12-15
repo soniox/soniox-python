@@ -157,10 +157,7 @@ async def test_async_list_all_follows_cursors(async_client: AsyncSonioxClient) -
     respx.get(USAGE_LOGS_URL).mock(side_effect=lambda req: next(pages))
 
     entries = [
-        e
-        async for e in async_client.usage_logs.list_all(
-            start_time=START_TIME, end_time=END_TIME
-        )
+        e async for e in async_client.usage_logs.list_all(start_time=START_TIME, end_time=END_TIME)
     ]
 
     assert len(entries) == 3

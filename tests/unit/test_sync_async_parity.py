@@ -25,16 +25,32 @@ import pytest
 
 from soniox.api.async_auth import AsyncAuthAPI
 from soniox.api.async_files import AsyncFilesAPI
-from soniox.api.async_models import AsyncModelsAPI
+from soniox.api.async_interactions import AsyncInteractionsAPI
+from soniox.api.async_models import (
+    AsyncInteractionModelsAPI,
+    AsyncModelsAPI,
+    AsyncTtsModelsAPI,
+)
 from soniox.api.async_stt import AsyncSttAPI
 from soniox.api.async_webhooks import AsyncSonioxWebhooksAPI
 from soniox.api.auth import AuthAPI
 from soniox.api.files import FilesAPI
-from soniox.api.models import ModelsAPI
+from soniox.api.interactions import InteractionsAPI
+from soniox.api.models import InteractionModelsAPI, ModelsAPI, TtsModelsAPI
 from soniox.api.stt import SttAPI
 from soniox.api.webhooks import SonioxWebhooksAPI
 from soniox.client import AsyncSonioxClient, SonioxClient
+from soniox.realtime.async_interactions import (
+    AsyncRealtimeInteractionsClient,
+    AsyncRealtimeInteractionSession,
+    AsyncRealtimeInteractionWebRTCSession,
+)
 from soniox.realtime.async_stt import AsyncRealtimeSTTClient, AsyncRealtimeSTTSession
+from soniox.realtime.interactions import (
+    RealtimeInteractionsClient,
+    RealtimeInteractionSession,
+    RealtimeInteractionWebRTCSession,
+)
 from soniox.realtime.stt import RealtimeSTTClient, RealtimeSTTSession
 
 
@@ -64,7 +80,14 @@ API_PAIRS: list[ParityPair] = [
     ),
     ParityPair("FilesAPI", FilesAPI, AsyncFilesAPI),
     ParityPair("SttAPI", SttAPI, AsyncSttAPI),
+    ParityPair("InteractionsAPI", InteractionsAPI, AsyncInteractionsAPI),
     ParityPair("ModelsAPI", ModelsAPI, AsyncModelsAPI),
+    ParityPair("TtsModelsAPI", TtsModelsAPI, AsyncTtsModelsAPI),
+    ParityPair(
+        "InteractionModelsAPI",
+        InteractionModelsAPI,
+        AsyncInteractionModelsAPI,
+    ),
     ParityPair("AuthAPI", AuthAPI, AsyncAuthAPI),
     ParityPair(
         "SonioxWebhooksAPI",
@@ -81,6 +104,32 @@ API_PAIRS: list[ParityPair] = [
         # ``connect`` returns a session object; the session's __aenter__
         # does the actual network IO.
         sync_methods_on_async_ok={"connect"},
+    ),
+    ParityPair(
+        "RealtimeInteractionsClient",
+        RealtimeInteractionsClient,
+        AsyncRealtimeInteractionsClient,
+        # ``connect``, ``resume`` and ``join`` return a session object; the
+        # session's __aenter__ does the actual network IO.
+        sync_methods_on_async_ok={"connect", "resume", "join", "join_webrtc"},
+    ),
+    ParityPair(
+        "RealtimeInteractionWebRTCSession",
+        RealtimeInteractionWebRTCSession,
+        AsyncRealtimeInteractionWebRTCSession,
+        # The sync session drives the async one from a loop on a thread of
+        # its own, so two names differ. A sync caller cannot touch the aiortc
+        # track that `agent_audio` hands out: only the loop may, and it drains
+        # the track into the queue `receive_audio_chunks` yields from, as the
+        # TTS sessions hand over audio.
+        sync_only_ok={"receive_audio_chunks"},
+        async_only_ok={"aenter", "agent_audio"},
+    ),
+    ParityPair(
+        "RealtimeInteractionSession",
+        RealtimeInteractionSession,
+        AsyncRealtimeInteractionSession,
+        async_only_ok={"aenter"},
     ),
     ParityPair(
         "RealtimeSTTSession",
@@ -121,6 +170,31 @@ def test_api_public_methods_match(pair: ParityPair) -> None:
 
 
 @pytest.mark.parametrize("pair", API_PAIRS, ids=lambda p: p.label)
+def test_the_twins_take_the_same_arguments(pair: ParityPair) -> None:
+    """
+    The same name on both halves must also take the same arguments.
+
+    Matching names are not one interface: a sync `send_audio(chunk)` beside an
+    async `send_audio(data, *, flush)` compiles, passes the name check, and
+    breaks every caller that moves from one half to the other.
+    """
+    drift: list[str] = []
+    for name in sorted(_public_callables(pair.sync_cls)):
+        async_name = pair.renames.get(name, name)
+        if name in pair.sync_only_ok or not hasattr(pair.async_cls, async_name):
+            continue
+        sync_signature = inspect.signature(getattr(pair.sync_cls, name))
+        async_signature = inspect.signature(getattr(pair.async_cls, async_name))
+        sync_parameters = [(p.name, p.kind, p.default) for p in sync_signature.parameters.values()]
+        async_parameters = [
+            (p.name, p.kind, p.default) for p in async_signature.parameters.values()
+        ]
+        if sync_parameters != async_parameters:
+            drift.append(f"{name}: sync {sync_signature} vs async {async_signature}")
+    assert not drift, "\n".join(drift)
+
+
+@pytest.mark.parametrize("pair", API_PAIRS, ids=lambda p: p.label)
 def test_async_methods_are_actually_async(pair: ParityPair) -> None:
     """Every public callable on an async class must be a coroutine or async
     generator, unless explicitly declared sync-on-async in the parity spec."""
@@ -151,6 +225,21 @@ MIRRORED_METHODS: tuple[str, ...] = (
     "_for_caller",
 )
 
+# The interactions twins, whose ledger and playback logic is the same code in
+# both halves. Names alone are not enough here: the one drift this caught was a
+# lock the async half did not take.
+MIRRORED_INTERACTION_METHODS: tuple[str, ...] = (
+    "__exit__",
+    "_receive",
+    "_report_position",
+    "_report_final_positions",
+    "_simulate_positions",
+    "_tick_playback",
+    "_warn_if_no_position_was_reported",
+    "close",
+    "report_position",
+)
+
 # Written one way in the sync session and another in the async one, for reasons
 # that are not drift: a different library call for the same act, or a different
 # way to wait. Everything else must match.
@@ -164,6 +253,11 @@ SPELLINGS: tuple[tuple[str, str], ...] = (
     # The async half has no thread to race, so it takes no lock to read the
     # ping log; the sync half must.
     ("with self._lock:\n    overdue", "overdue"),
+    # One interaction's ledger: a lock either half can hold, and a ticker that
+    # is a task on one side and a thread on the other.
+    ("async with self._ledger_lock:", "with self._ledger_lock:"),
+    ("asyncio.Lock()", "threading.Lock()"),
+    ("KeepaliveTask", "KeepaliveThread"),
 )
 
 # A bounded read: the sync socket takes a timeout, the async one is wrapped.
@@ -203,6 +297,27 @@ def test_the_reconnect_halves_have_not_drifted(name: str) -> None:
                 asynchronous.splitlines(),
                 fromfile=f"stt.py {name}",
                 tofile=f"async_stt.py {name}",
+                lineterm="",
+            )
+        )
+        raise AssertionError(f"the two halves of {name} no longer agree:\n{drift}")
+
+
+@pytest.mark.parametrize("name", MIRRORED_INTERACTION_METHODS)
+def test_the_interaction_halves_have_not_drifted(name: str) -> None:
+    realtime = Path(__file__).resolve().parents[2] / "src" / "soniox" / "realtime"
+    sync = _normalised_method(realtime / "interactions.py", name)
+    # The context manager's exit is the one pair whose names differ.
+    async_name = "__aexit__" if name == "__exit__" else name
+    asynchronous = _normalised_method(realtime / "async_interactions.py", async_name)
+
+    if sync != asynchronous:
+        drift = "\n".join(
+            difflib.unified_diff(
+                sync.splitlines(),
+                asynchronous.splitlines(),
+                fromfile=f"interactions.py {name}",
+                tofile=f"async_interactions.py {async_name}",
                 lineterm="",
             )
         )

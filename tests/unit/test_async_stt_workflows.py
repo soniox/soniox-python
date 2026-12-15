@@ -55,9 +55,7 @@ async def test_async_wait_polls_until_completed(async_client: AsyncSonioxClient)
             Response(200, json=_transcription("completed")),
         ]
     )
-    route = respx.get(f"{BASE_URL}/transcriptions/t1").mock(
-        side_effect=lambda req: next(responses)
-    )
+    route = respx.get(f"{BASE_URL}/transcriptions/t1").mock(side_effect=lambda req: next(responses))
 
     with patch("asyncio.sleep"):
         result = await async_client.stt.wait("t1", interval_sec=0.0)
@@ -126,9 +124,7 @@ async def test_async_transcribe_from_file_uploads_then_creates(
         return_value=Response(201, json=build(Transcription).model_dump(mode="json"))
     )
 
-    await async_client.stt.transcribe_from_file(
-        file=io.BytesIO(b"audio"), filename="clip.mp3"
-    )
+    await async_client.stt.transcribe_from_file(file=io.BytesIO(b"audio"), filename="clip.mp3")
 
     assert upload.call_count == 1
     assert create.call_count == 1
@@ -246,9 +242,7 @@ async def test_async_transcribe_and_wait_with_tokens_deletes_when_requested(
         return_value=Response(200, json=_transcription("completed", file_id="f1"))
     )
     respx.get(f"{BASE_URL}/transcriptions/t1/transcript").mock(
-        return_value=Response(
-            200, json=build(TranscriptionTranscript).model_dump(mode="json")
-        )
+        return_value=Response(200, json=build(TranscriptionTranscript).model_dump(mode="json"))
     )
     delete_t = respx.delete(f"{BASE_URL}/transcriptions/t1").mock(Response(204))
     delete_f = respx.delete(f"{BASE_URL}/files/f1").mock(Response(204))

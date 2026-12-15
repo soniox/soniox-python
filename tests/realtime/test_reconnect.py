@@ -22,12 +22,12 @@ from websockets.http11 import Response
 
 from soniox.client import AsyncSonioxClient, SonioxClient
 from soniox.errors import SonioxRealtimeError
-from soniox.realtime._transport import HandshakeRejectedError
 from soniox.realtime._reconnect import (
     MAX_RESUMES_WITHOUT_A_FRAME,
     Ending,
     Reconnect,
 )
+from soniox.realtime._transport import HandshakeRejectedError
 from soniox.types.realtime import RealtimeSTTConfig
 
 from .mock_ws import AsyncMockWebSocket, MockWebSocket

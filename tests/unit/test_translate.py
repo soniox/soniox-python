@@ -22,7 +22,6 @@ from soniox.types import (
 )
 from tests.helpers import BASE_URL, build
 
-
 AUDIO_URL = "https://example.com/a.mp3"
 
 
@@ -246,14 +245,10 @@ async def test_async_translate_and_wait_with_tokens_returns_transcript(
         return_value=Response(200, json=_transcription("completed"))
     )
     respx.get(f"{BASE_URL}/transcriptions/t1/transcript").mock(
-        return_value=Response(
-            200, json=build(TranscriptionTranscript).model_dump(mode="json")
-        )
+        return_value=Response(200, json=build(TranscriptionTranscript).model_dump(mode="json"))
     )
     with patch("asyncio.sleep"):
-        result = await async_client.stt.translate_and_wait_with_tokens(
-            to="fr", audio_url=AUDIO_URL
-        )
+        result = await async_client.stt.translate_and_wait_with_tokens(to="fr", audio_url=AUDIO_URL)
 
     assert isinstance(result, TranscriptionTranscript)
     body = json.loads(create.calls.last.request.read())
@@ -291,9 +286,7 @@ def test_sync_translate_variants_dispatch(client: SonioxClient) -> None:
         return_value=Response(200, json=_transcription("completed"))
     )
     respx.get(f"{BASE_URL}/transcriptions/t1/transcript").mock(
-        return_value=Response(
-            200, json=build(TranscriptionTranscript).model_dump(mode="json")
-        )
+        return_value=Response(200, json=build(TranscriptionTranscript).model_dump(mode="json"))
     )
 
     client.stt.translate_from_url(to="fr", audio_url=AUDIO_URL)

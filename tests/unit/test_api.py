@@ -58,9 +58,7 @@ def _mock_success(op: Operation) -> tuple[respx.Route, Any]:
     responses so tests can assert ``result is None``.
     """
     if op.response_model is None:
-        route = respx.request(op.http_method, op.url).mock(
-            return_value=Response(op.success_status)
-        )
+        route = respx.request(op.http_method, op.url).mock(return_value=Response(op.success_status))
         return route, None
     mock = build(op.response_model)
     route = respx.request(op.http_method, op.url).mock(
@@ -107,8 +105,7 @@ def test_all_operations_covered() -> None:
     ]
     assert not missing, (
         "New OpenAPI operations are missing SDK bindings. "
-        "Add them to tests/unit/_sdk_bindings.py:\n  "
-        + "\n  ".join(missing)
+        "Add them to tests/unit/_sdk_bindings.py:\n  " + "\n  ".join(missing)
     )
 
 
@@ -119,9 +116,7 @@ def test_all_operations_covered() -> None:
 
 @pytest.mark.parametrize("op, binding", _VARIANTS, ids=_VARIANT_IDS)
 @respx.mock
-def test_happy_path_sync(
-    client: SonioxClient, op: Operation, binding: SdkBinding
-) -> None:
+def test_happy_path_sync(client: SonioxClient, op: Operation, binding: SdkBinding) -> None:
     route, expected = _mock_success(op)
 
     result = binding.sync_call(client)
@@ -272,17 +267,13 @@ def test_error_html_body_is_not_leaked(client: SonioxClient) -> None:
 
 @respx.mock
 def test_timeout_propagates_sync(client: SonioxClient) -> None:
-    respx.get("https://api.soniox.com/v1/files").mock(
-        side_effect=httpx.TimeoutException("slow")
-    )
+    respx.get("https://api.soniox.com/v1/files").mock(side_effect=httpx.TimeoutException("slow"))
     with pytest.raises(httpx.TimeoutException):
         client.files.list(limit=5)
 
 
 @respx.mock
 async def test_timeout_propagates_async(async_client: AsyncSonioxClient) -> None:
-    respx.get("https://api.soniox.com/v1/files").mock(
-        side_effect=httpx.TimeoutException("slow")
-    )
+    respx.get("https://api.soniox.com/v1/files").mock(side_effect=httpx.TimeoutException("slow"))
     with pytest.raises(httpx.TimeoutException):
         await async_client.files.list(limit=5)

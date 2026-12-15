@@ -55,9 +55,7 @@ def _script_session(rng: random.Random, ws: MockWebSocket) -> list[str]:
     else:
         ws.close_after_recv()
 
-    actions = [
-        rng.choice(["audio", "keepalive", "finalize"]) for _ in range(rng.randint(0, 5))
-    ]
+    actions = [rng.choice(["audio", "keepalive", "finalize"]) for _ in range(rng.randint(0, 5))]
     if rng.random() < 0.8:
         actions.append("finish")
     return actions

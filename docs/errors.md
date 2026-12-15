@@ -205,6 +205,37 @@ Subclass of `SonioxError`.
 
 Errors raised by realtime workflows.
 
+<a id="sonioxrealtimeerror-constructor"></a>
+
+### Constructor
+
+```python
+SonioxRealtimeError(message: str, *, error_type: str | None = None, error_code: int | None = None, request_id: str | None = None)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `message` | `str` | Description of what went wrong. |
+| `error_type` | `str \| None` | The server's own name for the failure, to branch on. |
+| `error_code` | `int \| None` | The HTTP status the same failure carries over REST. |
+| `request_id` | `str \| None` | The server's id for the request, for a bug report. |
+
+**Returns**
+
+`None`
+
+<a id="sonioxrealtimeerror-properties"></a>
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `error_type` | `str \| None` | The server's own name for the failure, such as `interaction_in_progress`. |
+| `error_code` | `int \| None` | The HTTP status the same failure carries over REST. |
+| `request_id` | `str \| None` | The server's id for the request, for a bug report. |
+
 ---
 
 ## InvalidWebhookSignatureError

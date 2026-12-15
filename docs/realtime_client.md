@@ -1,7 +1,7 @@
 ---
 title: "Realtime Client"
 description: "Soniox Python SDK - Realtime Client Reference"
-keywords: "RealtimeAPI, AsyncRealtimeAPI, RealtimeSTTClient, AsyncRealtimeSTTClient, RealtimeSTTSession, AsyncRealtimeSTTSession, RealtimeTTSClient, AsyncRealtimeTTSClient, RealtimeTTSConnection, AsyncRealtimeTTSConnection, RealtimeTTSMultiplexedConnection, AsyncRealtimeTTSMultiplexedConnection, RealtimeTTSStream, AsyncRealtimeTTSStream"
+keywords: "RealtimeAPI, AsyncRealtimeAPI, RealtimeSTTClient, AsyncRealtimeSTTClient, RealtimeSTTSession, AsyncRealtimeSTTSession, RealtimeTTSClient, AsyncRealtimeTTSClient, RealtimeTTSConnection, AsyncRealtimeTTSConnection, RealtimeTTSMultiplexedConnection, AsyncRealtimeTTSMultiplexedConnection, RealtimeTTSStream, AsyncRealtimeTTSStream, RealtimeInteractionsClient, AsyncRealtimeInteractionsClient, RealtimeInteractionSession, AsyncRealtimeInteractionSession, RealtimeInteractionWebRTCSession, AsyncRealtimeInteractionWebRTCSession"
 ---
 
 ---
@@ -34,6 +34,7 @@ RealtimeAPI(client: SonioxClient)
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
+| `interactions` | `RealtimeInteractionsClient` | Factory for synchronous interaction sessions, on a connection each. |
 | `stt` | `RealtimeSTTClient` | Speech-to-text API namespace. |
 | `tts` | `RealtimeTTSClient` | Text-to-Speech API namespace |
 
@@ -67,6 +68,7 @@ AsyncRealtimeAPI(client: AsyncSonioxClient)
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
+| `interactions` | `AsyncRealtimeInteractionsClient` | Factory for asynchronous interaction sessions, on a connection each. |
 | `stt` | `AsyncRealtimeSTTClient` | Speech-to-text API namespace. |
 | `tts` | `AsyncRealtimeTTSClient` | Text-to-Speech API namespace |
 
@@ -301,9 +303,13 @@ Send audio data to the realtime stream.
 
 Accepts either a single bytes object or an iterator yielding byte
 chunks (e.g. from `throttle_audio`). If `finish=True` (the default),
-an end-of-audio signal is sent after the last chunk; pass
-`finish=False` when you intend to send more audio later in the
-same session.
+an end-of-audio signal is sent after the last chunk, whichever of the
+two was passed; pass `finish=False` when you intend to send more
+audio later in the same session.
+
+Without that signal the stream runs to its idle timeout, billed on
+wall clock and holding a concurrent request slot.
+docs: api-reference/stt/websocket-api.mdx#ending-the-stream
 
 **Parameters**
 
@@ -724,9 +730,13 @@ Send audio data to the realtime stream.
 
 Accepts either a single bytes object or an async iterator yielding
 byte chunks (e.g. from `throttle_audio_async`). If `finish=True`
-(the default), an end-of-audio signal is sent after the last chunk;
-pass `finish=False` when you intend to send more audio later in the
-same session.
+(the default), an end-of-audio signal is sent after the last chunk,
+whichever of the two was passed; pass `finish=False` when you intend
+to send more audio later in the same session.
+
+Without that signal the stream runs to its idle timeout, billed on
+wall clock and holding a concurrent request slot.
+docs: api-reference/stt/websocket-api.mdx#ending-the-stream
 
 **Parameters**
 
@@ -2371,3 +2381,1624 @@ Yield decoded audio chunks for this stream.
 **Returns**
 
 `AsyncIterator[bytes]`
+
+---
+
+## RealtimeInteractionsClient
+
+Factory for synchronous interaction sessions, on a connection each.
+
+<a id="realtimeinteractionsclient-constructor"></a>
+
+### Constructor
+
+```python
+RealtimeInteractionsClient(client: SonioxClient)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `client` | `SonioxClient` | Soniox client instance. |
+
+**Returns**
+
+`None`
+
+<a id="realtimeinteractionsclient-connect"></a>
+
+### connect()
+
+```python
+connect(*, config: InteractionConfig, api_key: str | None = None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False) -> RealtimeInteractionSession
+```
+
+Create an interaction on a connection of our own.
+
+The session opens the endpoint with the project API key and sends
+``create`` as its first message, so this call is what creates the
+interaction: `client.interactions.create()` is the other way to make
+one, for a client that connects elsewhere, and calling both leaves an
+interaction nobody joins. The returned session is not connected until
+entered as a context manager.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `config` | `InteractionConfig` | What the interaction is: the model, the instructions, the voice, the tools, the audio formats. |
+| `api_key` | `str \| None` | Optional API key override. The client's own key by default. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the handshake, and then for `interaction_ready`. |
+| `simulate_playback` | `bool` | Report the playback position without a player. The session counts Omnio's audio as playing in real time from the moment it arrives, so the caller never calls `report_position`. It is wrong by whatever a real player buffers, and it needs an uncompressed output format. Report from the player when there is one. |
+
+**Returns**
+
+`RealtimeInteractionSession`
+
+A new RealtimeInteractionSession.
+
+***
+
+<a id="realtimeinteractionsclient-resume"></a>
+
+### resume()
+
+```python
+resume(interaction_id: str, *, config: ResumeInteractionConfig | None = None, api_key: str | None = None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False) -> RealtimeInteractionSession
+```
+
+Continue an ended interaction on a connection of our own.
+
+The session sends ``resume`` as its first message, and the server
+answers with the id of the new interaction it created.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The ended interaction to continue. |
+| `config` | `ResumeInteractionConfig \| None` | The fields that describe the new connection, such as the opening and the state of the application now. |
+| `api_key` | `str \| None` | Optional API key override. The client's own key by default. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the handshake, and then for `interaction_ready`. |
+| `simulate_playback` | `bool` | Report the playback position without a player. The session counts Omnio's audio as playing in real time from the moment it arrives, so the caller never calls `report_position`. It is wrong by whatever a real player buffers, and it needs an uncompressed output format. Report from the player when there is one. |
+
+**Returns**
+
+`RealtimeInteractionSession`
+
+A new RealtimeInteractionSession.
+
+***
+
+<a id="realtimeinteractionsclient-join_webrtc"></a>
+
+### join_webrtc()
+
+```python
+join_webrtc(*, webrtc_url: str, temp_api_key: str, ice_servers: Sequence[IceServer] | None = None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC) -> RealtimeInteractionWebRTCSession
+```
+
+Join an interaction created with the `webrtc` transport.
+
+The session POSTs its SDP offer to `webrtc_url`, carries the audio on
+the tracks of the peer connection, and the rest of the messages on the
+data channel. Needs the `webrtc` extra, which installs `aiortc`.
+
+**The session it returns runs an event loop on a thread of its own**,
+because aiortc is async code and there is no sync WebRTC to wrap.
+Entering it starts that thread and closing it joins the thread. Code
+that has an event loop already should use `AsyncSonioxClient`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `webrtc_url` | `str` | The URL from the create or resume response. |
+| `temp_api_key` | `str` | The key from the same response, sent as a bearer token on the offer. |
+| `ice_servers` | `Sequence[IceServer] \| None` | The TURN servers from the same response, which relay the media. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the peer connection to open. |
+
+**Returns**
+
+`RealtimeInteractionWebRTCSession`
+
+A new RealtimeInteractionWebRTCSession.
+
+***
+
+<a id="realtimeinteractionsclient-join"></a>
+
+### join()
+
+```python
+join(*, ws_url: str, temp_api_key: str, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False) -> RealtimeInteractionSession
+```
+
+Join an interaction a backend already created over REST.
+
+The key admits one connection, to that interaction, until it expires.
+The session sends no first message, and learns the audio formats from
+``interaction_ready``.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `ws_url` | `str` | The URL from the create or resume response. It names the interaction. |
+| `temp_api_key` | `str` | The key from the same response. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the handshake, and then for `interaction_ready`. |
+| `simulate_playback` | `bool` | Report the playback position without a player. The session counts Omnio's audio as playing in real time from the moment it arrives, so the caller never calls `report_position`. It is wrong by whatever a real player buffers, and it needs an uncompressed output format. Report from the player when there is one. |
+
+**Returns**
+
+`RealtimeInteractionSession`
+
+A new RealtimeInteractionSession.
+
+---
+
+## AsyncRealtimeInteractionsClient
+
+Factory for asynchronous interaction sessions, on a connection each.
+
+<a id="asyncrealtimeinteractionsclient-constructor"></a>
+
+### Constructor
+
+```python
+AsyncRealtimeInteractionsClient(client: AsyncSonioxClient)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `client` | `AsyncSonioxClient` | Soniox client instance. |
+
+**Returns**
+
+`None`
+
+<a id="asyncrealtimeinteractionsclient-connect"></a>
+
+### connect()
+
+```python
+connect(*, config: InteractionConfig, api_key: str | None = None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False) -> AsyncRealtimeInteractionSession
+```
+
+Create an interaction on a connection of our own.
+
+The session opens the endpoint with the project API key and sends
+``create`` as its first message, so this call is what creates the
+interaction: `client.interactions.create()` is the other way to make
+one, for a client that connects elsewhere, and calling both leaves an
+interaction nobody joins. The returned session is not connected until
+entered as a context manager.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `config` | `InteractionConfig` | What the interaction is: the model, the instructions, the voice, the tools, the audio formats. |
+| `api_key` | `str \| None` | Optional API key override. The client's own key by default. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the handshake, and then for `interaction_ready`. |
+| `simulate_playback` | `bool` | Report the playback position without a player. The session counts Omnio's audio as playing in real time from the moment it arrives, so the caller never calls `report_position`. It is wrong by whatever a real player buffers, and it needs an uncompressed output format. Report from the player when there is one. |
+
+**Returns**
+
+`AsyncRealtimeInteractionSession`
+
+A new AsyncRealtimeInteractionSession.
+
+***
+
+<a id="asyncrealtimeinteractionsclient-resume"></a>
+
+### resume()
+
+```python
+resume(interaction_id: str, *, config: ResumeInteractionConfig | None = None, api_key: str | None = None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False) -> AsyncRealtimeInteractionSession
+```
+
+Continue an ended interaction on a connection of our own.
+
+The session sends ``resume`` as its first message, and the server
+answers with the id of the new interaction it created.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `interaction_id` | `str` | The ended interaction to continue. |
+| `config` | `ResumeInteractionConfig \| None` | The fields that describe the new connection, such as the opening and the state of the application now. |
+| `api_key` | `str \| None` | Optional API key override. The client's own key by default. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the handshake, and then for `interaction_ready`. |
+| `simulate_playback` | `bool` | Report the playback position without a player. The session counts Omnio's audio as playing in real time from the moment it arrives, so the caller never calls `report_position`. It is wrong by whatever a real player buffers, and it needs an uncompressed output format. Report from the player when there is one. |
+
+**Returns**
+
+`AsyncRealtimeInteractionSession`
+
+A new AsyncRealtimeInteractionSession.
+
+***
+
+<a id="asyncrealtimeinteractionsclient-join_webrtc"></a>
+
+### join_webrtc()
+
+```python
+join_webrtc(*, webrtc_url: str, temp_api_key: str, ice_servers: Sequence[IceServer] | None = None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC) -> AsyncRealtimeInteractionWebRTCSession
+```
+
+Join an interaction created with the `webrtc` transport.
+
+The session POSTs its SDP offer to `webrtc_url`, carries the audio on
+the tracks of the peer connection, and the rest of the messages on the
+data channel. Needs the `webrtc` extra, which installs `aiortc`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `webrtc_url` | `str` | The URL from the create or resume response. |
+| `temp_api_key` | `str` | The key from the same response, sent as a bearer token on the offer. |
+| `ice_servers` | `Sequence[IceServer] \| None` | The TURN servers from the same response, which relay the media. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the peer connection to open. |
+
+**Returns**
+
+`AsyncRealtimeInteractionWebRTCSession`
+
+A new AsyncRealtimeInteractionWebRTCSession.
+
+***
+
+<a id="asyncrealtimeinteractionsclient-join"></a>
+
+### join()
+
+```python
+join(*, ws_url: str, temp_api_key: str, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False) -> AsyncRealtimeInteractionSession
+```
+
+Join an interaction a backend already created over REST.
+
+The key admits one connection, to that interaction, until it expires.
+The session sends no first message, and learns the audio formats from
+``interaction_ready``.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `ws_url` | `str` | The URL from the create or resume response. It names the interaction. |
+| `temp_api_key` | `str` | The key from the same response. |
+| `connect_timeout_sec` | `float` | Maximum seconds to wait for the handshake, and then for `interaction_ready`. |
+| `simulate_playback` | `bool` | Report the playback position without a player. The session counts Omnio's audio as playing in real time from the moment it arrives, so the caller never calls `report_position`. It is wrong by whatever a real player buffers, and it needs an uncompressed output format. Report from the player when there is one. |
+
+**Returns**
+
+`AsyncRealtimeInteractionSession`
+
+A new AsyncRealtimeInteractionSession.
+
+---
+
+## RealtimeInteractionSession
+
+One interaction, on one connection.
+
+The connection carries the user's audio as binary messages and everything
+else as JSON, in both directions. The server ends the interaction when the
+connection closes, and a session is never reused: to carry on, resume.
+
+Omnio cannot end the interaction: give it a `hang_up` tool, let the speech play,
+answer with `send_tool_result`, then `stop`.
+docs: omnio/conversation.mdx#letting-omnio-end-the-conversation
+
+<a id="realtimeinteractionsession-constructor"></a>
+
+### Constructor
+
+```python
+RealtimeInteractionSession(*, connection: WebSocketConnection, first_message: dict[str, object] | None, config: InteractionConfig | None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `connection` | `WebSocketConnection` | One WebSocket, as a session speaks through it. |
+| `first_message` | `dict[str, object] \| None` | - |
+| `config` | `InteractionConfig \| None` | Configuration options for this operation. |
+| `connect_timeout_sec` | `float` | - |
+| `simulate_playback` | `bool` | - |
+
+**Returns**
+
+`None`
+
+<a id="realtimeinteractionsession-properties"></a>
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `config` | `InteractionConfig \| None` | What this session asked for, and None when it joined an interaction. |
+| `ended` | `bool` | The interaction has ended, so nothing more can be sent on it.  True once the server sent `interaction_ended` or `error`, and once the connection died. `last_message` says why. A thread or task that sends audio asks this instead of catching a failed send. |
+| `interaction_id` | `str` | The interaction this connection carries, from `interaction_ready`. |
+| `input_format` | `InputAudioFormat` | The format of the audio to send. Capture in this format, not a hard-coded one. |
+| `input_sample_rate` | `InteractionSampleRate \| None` | None when the format is "auto": the server reads the rate from the container. |
+| `input_num_channels` | `int \| None` | None when the format is "auto". |
+| `output_format` | `OutputAudioFormat` | The format of Omnio's audio. |
+| `output_sample_rate` | `InteractionSampleRate` | The sample rate of Omnio's audio. |
+| `last_message` | `InteractionMessage \| None` | The message received last, for the end reason after the loop. |
+
+<a id="realtimeinteractionsession-close"></a>
+
+### close()
+
+```python
+close() -> None
+```
+
+Drop the connection without sending `stop`. The interaction ends either way.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-send_audio"></a>
+
+### send_audio()
+
+```python
+send_audio(chunk: bytes) -> None
+```
+
+Send a chunk of the user's audio, 20 to 100 ms of it.
+
+Send for the whole interaction, silence and Omnio's turns included:
+Omnio listens while it speaks, and the silence tells a finished
+thought from a pause.
+
+A chunk over 65,536 bytes is refused here, because the server ends the
+interaction over that. Send the audio as it is captured, not in file-
+sized blocks.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `chunk` | `bytes` | - |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-send_user_text"></a>
+
+### send_user_text()
+
+```python
+send_user_text(text: str) -> None
+```
+
+Send text the user typed.
+
+Omnio treats it as complete input, and as an interruption when it is
+speaking. The interaction needs ``typing_enabled``.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `text` | `str` | What the user typed. Omnio takes it as complete input. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-send_event"></a>
+
+### send_event()
+
+```python
+send_event(content: str, *, source: EventSource, allow_interrupting_user: bool = False) -> None
+```
+
+Report that something happened: the user acted, or the backend changed.
+
+Needs `user_events_enabled` or `system_events_enabled`, by source.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `content` | `str` | What happened, as plain text or JSON. Omnio receives it unchanged. |
+| `source` | `EventSource` | "user" for an action in the application, which Omnio treats as done; "system" for a change in the backend. |
+| `allow_interrupting_user` | `bool` | Let Omnio consider the event at once and speak over the user. For events that cannot wait. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-send_state"></a>
+
+### send_state()
+
+```python
+send_state(name: str, content: str | None) -> None
+```
+
+Report what the user sees or has selected now, under a name of your own.
+
+The message replaces the whole content of that one name. ``None``
+clears the name. A state update never makes Omnio speak.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `name` | `str` | What this state is, such as "page". Sending the name again replaces it. |
+| `content` | `str \| None` | None clears the name. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-send_tool_result"></a>
+
+### send_tool_result()
+
+```python
+send_tool_result(call_id: str, *, result: str | None = None, error: str | None = None) -> None
+```
+
+Answer a `tool_call` with its outcome.
+
+Set exactly one of ``result`` and ``error``, each at most 64 KB.
+Serialize structured data as JSON.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `call_id` | `str` | Call identifier. |
+| `result` | `str \| None` | What the tool returned, as a string. |
+| `error` | `str \| None` | Why the tool failed, instead of a result. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-stop_agent_output"></a>
+
+### stop_agent_output()
+
+```python
+stop_agent_output() -> None
+```
+
+Stop Omnio's speech without ending the interaction, for a skip button.
+
+The server cancels each playing and queued output with cause "app".
+Omnio does not respond to the stop itself.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-stop"></a>
+
+### stop()
+
+```python
+stop() -> None
+```
+
+End the interaction.
+
+The server sends `interaction_ended` before it closes the
+connection.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-report_position"></a>
+
+### report_position()
+
+```python
+report_position(output_index: int, played_s: float, *, done: bool = False) -> None
+```
+
+Report how much of an output the user has heard.
+
+Omnio continues from the last word heard, so a missing report makes it
+repeat itself. Report about every 250 ms while an output plays, from
+wherever the audio is playing: this process, or a client that sends the
+position on to you. Calls after an output's final report are dropped,
+because the protocol allows one `done` per output.
+
+Raises under `simulate_playback`, which reports the position itself,
+and for an output index the server has not started.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `output_index` | `int` | The output the player is playing. |
+| `played_s` | `float` | Seconds of that output's audio played, read from the playback position and not from the audio received. |
+| `done` | `bool` | The output has played out, or the player stopped it. The first report after `agent_output_cancel` is final whatever this says, because the player has stopped. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionsession-playback_remaining_s"></a>
+
+### playback_remaining_s()
+
+```python
+playback_remaining_s(output_index: int) -> float
+```
+
+Seconds of an output still playing, under `simulate_playback`.
+
+Zero for an output that has played out, one the session never saw, and
+every output when the session does not simulate playback: nothing is
+pending in each of those cases. Wait this long to let the simulated
+audio finish before sending the next thing, as a listener would, and
+keep reading while you wait: the server ends an interaction whose
+client stops reading.
+
+Raises before the session starts and after it closes, where a zero
+would read as "nothing left to play" rather than "nobody is playing".
+docs: api-reference/interactions/websocket-api.mdx#client_stalled
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `output_index` | `int` | The output the player is playing. |
+
+**Returns**
+
+`float`
+
+***
+
+<a id="realtimeinteractionsession-receive_message"></a>
+
+### receive_message()
+
+```python
+receive_message() -> InteractionMessage | None
+```
+
+Wait for the next message, or None once the interaction has ended.
+
+Raises when the connection closes before `interaction_ended`: the
+interaction does not reconnect, and a quiet end would read as a
+finished conversation.
+
+**Returns**
+
+`InteractionMessage | None`
+
+***
+
+<a id="realtimeinteractionsession-receive_messages"></a>
+
+### receive_messages()
+
+```python
+receive_messages() -> Iterator[InteractionMessage]
+```
+
+Yield each message in the order the server sends it, until the interaction ends.
+
+**Returns**
+
+`Iterator[InteractionMessage]`
+
+***
+
+<a id="realtimeinteractionsession-handle_messages"></a>
+
+### handle_messages()
+
+```python
+handle_messages(handler: Callable[[InteractionMessage], None]) -> None
+```
+
+Call `handler` with each message, until the interaction ends.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `handler` | `Callable[[InteractionMessage], None]` | - |
+
+**Returns**
+
+`None`
+
+---
+
+## AsyncRealtimeInteractionSession
+
+One interaction, on one connection.
+
+The connection carries the user's audio as binary messages and everything
+else as JSON, in both directions. The server ends the interaction when the
+connection closes, and a session is never reused: to carry on, resume.
+
+Omnio cannot end the interaction: give it a `hang_up` tool, let the speech play,
+answer with `send_tool_result`, then `stop`.
+docs: omnio/conversation.mdx#letting-omnio-end-the-conversation
+
+<a id="asyncrealtimeinteractionsession-constructor"></a>
+
+### Constructor
+
+```python
+AsyncRealtimeInteractionSession(*, connection: AsyncWebSocketConnection, first_message: dict[str, object] | None, config: InteractionConfig | None, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC, simulate_playback: bool = False)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `connection` | `AsyncWebSocketConnection` | One WebSocket, as an async session speaks through it. The sync twin's twin. |
+| `first_message` | `dict[str, object] \| None` | - |
+| `config` | `InteractionConfig \| None` | Configuration options for this operation. |
+| `connect_timeout_sec` | `float` | - |
+| `simulate_playback` | `bool` | - |
+
+**Returns**
+
+`None`
+
+<a id="asyncrealtimeinteractionsession-properties"></a>
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `config` | `InteractionConfig \| None` | What this session asked for, and None when it joined an interaction. |
+| `ended` | `bool` | The interaction has ended, so nothing more can be sent on it.  True once the server sent `interaction_ended` or `error`, and once the connection died. `last_message` says why. A task that sends audio asks this instead of catching a failed send. |
+| `interaction_id` | `str` | The interaction this connection carries, from `interaction_ready`. |
+| `input_format` | `InputAudioFormat` | The format of the audio to send. Capture in this format, not a hard-coded one. |
+| `input_sample_rate` | `InteractionSampleRate \| None` | None when the format is "auto": the server reads the rate from the container. |
+| `input_num_channels` | `int \| None` | None when the format is "auto". |
+| `output_format` | `OutputAudioFormat` | The format of Omnio's audio. |
+| `output_sample_rate` | `InteractionSampleRate` | The sample rate of Omnio's audio. |
+| `last_message` | `InteractionMessage \| None` | The message received last, for the end reason after the loop. |
+
+<a id="asyncrealtimeinteractionsession-close"></a>
+
+### close()
+
+```python
+close() -> None
+```
+
+Drop the connection without sending `stop`. The interaction ends either way.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-send_audio"></a>
+
+### send_audio()
+
+```python
+send_audio(chunk: bytes) -> None
+```
+
+Send a chunk of the user's audio, 20 to 100 ms of it.
+
+Send for the whole interaction, silence and Omnio's turns included:
+Omnio listens while it speaks, and the silence tells a finished
+thought from a pause.
+
+A chunk over 65,536 bytes is refused here, because the server ends the
+interaction over that. Send the audio as it is captured, not in file-
+sized blocks.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `chunk` | `bytes` | - |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-send_user_text"></a>
+
+### send_user_text()
+
+```python
+send_user_text(text: str) -> None
+```
+
+Send text the user typed.
+
+Omnio treats it as complete input, and as an interruption when it is
+speaking. The interaction needs ``typing_enabled``.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `text` | `str` | What the user typed. Omnio takes it as complete input. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-send_event"></a>
+
+### send_event()
+
+```python
+send_event(content: str, *, source: EventSource, allow_interrupting_user: bool = False) -> None
+```
+
+Report that something happened: the user acted, or the backend changed.
+
+Needs `user_events_enabled` or `system_events_enabled`, by source.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `content` | `str` | What happened, as plain text or JSON. Omnio receives it unchanged. |
+| `source` | `EventSource` | "user" for an action in the application, which Omnio treats as done; "system" for a change in the backend. |
+| `allow_interrupting_user` | `bool` | Let Omnio consider the event at once and speak over the user. For events that cannot wait. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-send_state"></a>
+
+### send_state()
+
+```python
+send_state(name: str, content: str | None) -> None
+```
+
+Report what the user sees or has selected now, under a name of your own.
+
+The message replaces the whole content of that one name. ``None``
+clears the name. A state update never makes Omnio speak.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `name` | `str` | What this state is, such as "page". Sending the name again replaces it. |
+| `content` | `str \| None` | None clears the name. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-send_tool_result"></a>
+
+### send_tool_result()
+
+```python
+send_tool_result(call_id: str, *, result: str | None = None, error: str | None = None) -> None
+```
+
+Answer a `tool_call` with its outcome.
+
+Set exactly one of ``result`` and ``error``, each at most 64 KB.
+Serialize structured data as JSON.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `call_id` | `str` | Call identifier. |
+| `result` | `str \| None` | What the tool returned, as a string. |
+| `error` | `str \| None` | Why the tool failed, instead of a result. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-stop_agent_output"></a>
+
+### stop_agent_output()
+
+```python
+stop_agent_output() -> None
+```
+
+Stop Omnio's speech without ending the interaction, for a skip button.
+
+The server cancels each playing and queued output with cause "app".
+Omnio does not respond to the stop itself.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-stop"></a>
+
+### stop()
+
+```python
+stop() -> None
+```
+
+End the interaction.
+
+The server sends `interaction_ended` before it closes the
+connection.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-report_position"></a>
+
+### report_position()
+
+```python
+report_position(output_index: int, played_s: float, *, done: bool = False) -> None
+```
+
+Report how much of an output the user has heard.
+
+Omnio continues from the last word heard, so a missing report makes it
+repeat itself. Report about every 250 ms while an output plays, from
+wherever the audio is playing: this process, or a client that sends the
+position on to you. Calls after an output's final report are dropped,
+because the protocol allows one `done` per output.
+
+Raises under `simulate_playback`, which reports the position itself,
+and for an output index the server has not started.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `output_index` | `int` | The output the player is playing. |
+| `played_s` | `float` | Seconds of that output's audio played, read from the playback position and not from the audio received. |
+| `done` | `bool` | The output has played out, or the player stopped it. The first report after `agent_output_cancel` is final whatever this says, because the player has stopped. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-playback_remaining_s"></a>
+
+### playback_remaining_s()
+
+```python
+playback_remaining_s(output_index: int) -> float
+```
+
+Seconds of an output still playing, under `simulate_playback`.
+
+Zero for an output that has played out, one the session never saw, and
+every output when the session does not simulate playback: nothing is
+pending in each of those cases. Wait this long to let the simulated
+audio finish before sending the next thing, as a listener would, and
+keep reading while you wait: the server ends an interaction whose
+client stops reading.
+
+Raises before the session starts and after it closes, where a zero
+would read as "nothing left to play" rather than "nobody is playing".
+docs: api-reference/interactions/websocket-api.mdx#client_stalled
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `output_index` | `int` | The output the player is playing. |
+
+**Returns**
+
+`float`
+
+***
+
+<a id="asyncrealtimeinteractionsession-receive_message"></a>
+
+### receive_message()
+
+```python
+receive_message() -> InteractionMessage | None
+```
+
+Wait for the next message, or None once the interaction has ended.
+
+Raises when the connection closes before `interaction_ended`: the
+interaction does not reconnect, and a quiet end would read as a
+finished conversation.
+
+**Returns**
+
+`InteractionMessage | None`
+
+***
+
+<a id="asyncrealtimeinteractionsession-receive_messages"></a>
+
+### receive_messages()
+
+```python
+receive_messages() -> AsyncIterator[InteractionMessage]
+```
+
+Yield each message in the order the server sends it, until the interaction ends.
+
+**Returns**
+
+`AsyncIterator[InteractionMessage]`
+
+***
+
+<a id="asyncrealtimeinteractionsession-handle_messages"></a>
+
+### handle_messages()
+
+```python
+handle_messages(handler: Callable[[InteractionMessage], Awaitable[None]]) -> None
+```
+
+Call `handler` with each message, until the interaction ends.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `handler` | `Callable[[InteractionMessage], Awaitable[None]]` | - |
+
+**Returns**
+
+`None`
+
+---
+
+## RealtimeInteractionWebRTCSession
+
+An interaction on a WebRTC peer connection, for a caller with no event loop.
+
+**This session runs an event loop on a thread of its own.** aiortc, which
+speaks WebRTC, exists only as async code, so there is no sync peer
+connection to wrap: entering this session starts one thread with one event
+loop on it, every call here hands its work to that loop and waits for the
+answer, and `close` ends the loop and joins the thread. Code that already
+has an event loop should use `AsyncSonioxClient`, and this session refuses
+to open inside one.
+
+The agent's speech does not arrive as messages on this transport. It
+arrives on the peer connection's audio track, which only the loop may
+touch, so the loop drains it and `receive_audio_chunks` hands over the
+bytes.
+
+Omnio cannot end the interaction: give it a `hang_up` tool, let the speech play,
+answer with `send_tool_result`, then `stop`.
+docs: omnio/conversation.mdx#letting-omnio-end-the-conversation
+
+<a id="realtimeinteractionwebrtcsession-constructor"></a>
+
+### Constructor
+
+```python
+RealtimeInteractionWebRTCSession(*, webrtc_url: str, temp_api_key: str, ice_servers: Sequence[IceServer] | None, connect_timeout_sec: float)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `webrtc_url` | `str` | Where the client POSTs its SDP offer. None on the WebSocket transport. |
+| `temp_api_key` | `str` | Single use, for one connection to this interaction. |
+| `ice_servers` | `Sequence[IceServer] \| None` | The TURN servers the peer connection must relay through. |
+| `connect_timeout_sec` | `float` | - |
+
+**Returns**
+
+`None`
+
+<a id="realtimeinteractionwebrtcsession-properties"></a>
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `frames_dropped` | `-` | Agent audio frames dropped because the caller had not read them. |
+| `input_format` | `InputAudioFormat` | The format of the audio to send. The server fixes it for this transport. |
+| `input_sample_rate` | `InteractionSampleRate \| None` | 16000 Hz on this transport, as `interaction_ready` states it. |
+| `input_num_channels` | `int \| None` | One channel on this transport, as `interaction_ready` states it. |
+| `output_format` | `OutputAudioFormat` | The format of Omnio's audio. |
+| `output_sample_rate` | `InteractionSampleRate` | 48000 Hz on this transport, as `interaction_ready` states it. |
+| `ended` | `bool` | The interaction has ended, so nothing more can be sent on it.  True once the server sent `interaction_ended` or `error`, and once the connection died. `last_message` says why. A thread that sends audio asks this instead of catching a failed send. |
+| `interaction_id` | `str` | The interaction this peer connection carries, from `interaction_ready`. |
+| `last_message` | `InteractionMessage \| None` | The message received last, for the end reason after the loop. |
+
+<a id="realtimeinteractionwebrtcsession-close"></a>
+
+### close()
+
+```python
+close() -> None
+```
+
+Drop the peer connection without sending `stop`, then end the loop.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-receive_audio_chunks"></a>
+
+### receive_audio_chunks()
+
+```python
+receive_audio_chunks() -> Iterator[bytes]
+```
+
+Yield Omnio's speech as it arrives, until the interaction ends.
+
+One chunk is 20 ms of audio: 48 kHz, two channels, 16-bit
+little-endian, the channels interleaved sample by sample. A mono
+speaker takes one channel or mixes the two.
+
+Each chunk is waited for, so this wants a thread of its own, beside
+the thread reading the messages.
+
+**Returns**
+
+`Iterator[bytes]`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-receive_message"></a>
+
+### receive_message()
+
+```python
+receive_message() -> InteractionMessage | None
+```
+
+Wait for the next message, or None once the interaction has ended.
+
+Raises when the connection closes before `interaction_ended`: the
+interaction does not reconnect, and a quiet end would read as a
+finished conversation.
+
+**Returns**
+
+`InteractionMessage | None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-receive_messages"></a>
+
+### receive_messages()
+
+```python
+receive_messages() -> Iterator[InteractionMessage]
+```
+
+Yield each message of the data channel, until the interaction ends.
+
+An `ice_restart` is yielded like any other message. Moving the
+interaction to a new network path is the caller's to do: aiortc offers
+no ICE restart, so the server ends the interaction about ten seconds
+after it loses the path, and the way to carry on is to resume it.
+docs: omnio/webrtc.mdx#recover-from-a-network-change
+
+**Returns**
+
+`Iterator[InteractionMessage]`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-handle_messages"></a>
+
+### handle_messages()
+
+```python
+handle_messages(handler: Callable[[InteractionMessage], None]) -> None
+```
+
+Call `handler` with each message, until the interaction ends.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `handler` | `Callable[[InteractionMessage], None]` | - |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-send_audio"></a>
+
+### send_audio()
+
+```python
+send_audio(chunk: bytes) -> None
+```
+
+Send a chunk of the user's audio: 16 kHz, mono, 16-bit little-endian.
+
+A 20 ms chunk is 640 bytes. Send it as a microphone would, in real
+time, for the whole interaction, Omnio's turns included.
+
+The session puts the audio on its outgoing track.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `chunk` | `bytes` | - |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-send_user_text"></a>
+
+### send_user_text()
+
+```python
+send_user_text(text: str) -> None
+```
+
+Send text the user typed. The interaction needs `typing_enabled`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `text` | `str` | What the user typed. Omnio takes it as complete input. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-send_event"></a>
+
+### send_event()
+
+```python
+send_event(content: str, *, source: EventSource, allow_interrupting_user: bool = False) -> None
+```
+
+Report what happened. Needs `user_events_enabled` or `system_events_enabled`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `content` | `str` | None clears the name. |
+| `source` | `EventSource` | The source term to translate. |
+| `allow_interrupting_user` | `bool` | Let Omnio take the event up at once and speak over the user. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-send_state"></a>
+
+### send_state()
+
+```python
+send_state(name: str, content: str | None) -> None
+```
+
+Set what the application is showing now, under a name. None clears it.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `name` | `str` | What this state is, such as "page". Sending the name again replaces it. |
+| `content` | `str \| None` | None clears the name. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-send_tool_result"></a>
+
+### send_tool_result()
+
+```python
+send_tool_result(call_id: str, *, result: str | None = None, error: str | None = None) -> None
+```
+
+Answer a tool call, with its result or the error that stopped it.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `call_id` | `str` | Call identifier. |
+| `result` | `str \| None` | What the tool returned, as a string. |
+| `error` | `str \| None` | Why the tool failed, instead of a result. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-stop_agent_output"></a>
+
+### stop_agent_output()
+
+```python
+stop_agent_output() -> None
+```
+
+Stop the agent speaking now, as an interruption the application saw.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="realtimeinteractionwebrtcsession-stop"></a>
+
+### stop()
+
+```python
+stop() -> None
+```
+
+End the interaction.
+
+**Returns**
+
+`None`
+
+---
+
+## AsyncRealtimeInteractionWebRTCSession
+
+One interaction, on one WebRTC peer connection.
+
+The audio travels on the tracks of the peer connection and every other
+message on the data channel. Soniox handles playback and reports the
+position in a `playback_position` message, so the client never sends one:
+this session has no `report_position`.
+
+Omnio cannot end the interaction: give it a `hang_up` tool, let the speech play,
+answer with `send_tool_result`, then `stop`.
+docs: omnio/conversation.mdx#letting-omnio-end-the-conversation
+
+<a id="asyncrealtimeinteractionwebrtcsession-constructor"></a>
+
+### Constructor
+
+```python
+AsyncRealtimeInteractionWebRTCSession(*, connection: AsyncWebRTCConnection, connect_timeout_sec: float = DEFAULT_CONNECT_TIMEOUT_SEC)
+```
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `connection` | `AsyncWebRTCConnection` | One peer connection, as an interaction session speaks through it. |
+| `connect_timeout_sec` | `float` | - |
+
+**Returns**
+
+`None`
+
+<a id="asyncrealtimeinteractionwebrtcsession-properties"></a>
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `ended` | `bool` | The interaction has ended, so nothing more can be sent on it.  True once the server sent `interaction_ended` or `error`, and once the connection died. `last_message` says why. A task that sends audio asks this instead of catching a failed send. |
+| `interaction_id` | `str` | The interaction this peer connection carries, from `interaction_ready`. |
+| `input_format` | `InputAudioFormat` | The format of the audio to send. The server fixes it for this transport. |
+| `input_sample_rate` | `InteractionSampleRate \| None` | 16000 Hz on this transport, as `interaction_ready` states it. |
+| `input_num_channels` | `int \| None` | One channel on this transport, as `interaction_ready` states it. |
+| `output_format` | `OutputAudioFormat` | The format of Omnio's audio. |
+| `output_sample_rate` | `InteractionSampleRate` | 48000 Hz on this transport, as `interaction_ready` states it. |
+| `agent_audio` | `MediaStreamTrack` | Omnio's speech, as the track of the peer connection.  The audio does not arrive as messages on this transport: play this track, or publish it to wherever the user listens. It is an aiortc track of 48 kHz frames, and `recv()` waits for the next one. Something must take them for the whole interaction, or they pile up. |
+| `last_message` | `InteractionMessage \| None` | The message received last, for the end reason after the loop. |
+
+<a id="asyncrealtimeinteractionwebrtcsession-close"></a>
+
+### close()
+
+```python
+close() -> None
+```
+
+Drop the peer connection without sending `stop`.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-send_audio"></a>
+
+### send_audio()
+
+```python
+send_audio(chunk: bytes) -> None
+```
+
+Send a chunk of the user's audio, 20 to 100 ms of it.
+
+The transport fixes the format: 16 kHz mono 16-bit little-endian, so a
+20 ms chunk is 640 bytes. Send it as a microphone would, in real time.
+
+The session puts the audio on its outgoing track. Send for the whole
+interaction, silence and Omnio's turns included.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `chunk` | `bytes` | - |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-send_user_text"></a>
+
+### send_user_text()
+
+```python
+send_user_text(text: str) -> None
+```
+
+Send text the user typed. The interaction needs `typing_enabled`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `text` | `str` | What the user typed. Omnio takes it as complete input. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-send_event"></a>
+
+### send_event()
+
+```python
+send_event(content: str, *, source: EventSource, allow_interrupting_user: bool = False) -> None
+```
+
+Report what happened. Needs `user_events_enabled` or `system_events_enabled`.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `content` | `str` | None clears the name. |
+| `source` | `EventSource` | The source term to translate. |
+| `allow_interrupting_user` | `bool` | Let Omnio take the event up at once and speak over the user. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-send_state"></a>
+
+### send_state()
+
+```python
+send_state(name: str, content: str | None) -> None
+```
+
+Report what the user sees or has selected now, under a name of your own.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `name` | `str` | What this state is, such as "page". Sending the name again replaces it. |
+| `content` | `str \| None` | None clears the name. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-send_tool_result"></a>
+
+### send_tool_result()
+
+```python
+send_tool_result(call_id: str, *, result: str | None = None, error: str | None = None) -> None
+```
+
+Answer a `tool_call` with its outcome. Set exactly one of the two.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `call_id` | `str` | Call identifier. |
+| `result` | `str \| None` | What the tool returned, as a string. |
+| `error` | `str \| None` | Why the tool failed, instead of a result. |
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-stop_agent_output"></a>
+
+### stop_agent_output()
+
+```python
+stop_agent_output() -> None
+```
+
+Stop Omnio's speech without ending the interaction, for a skip button.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-stop"></a>
+
+### stop()
+
+```python
+stop() -> None
+```
+
+End the interaction.
+
+**Returns**
+
+`None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-receive_message"></a>
+
+### receive_message()
+
+```python
+receive_message() -> InteractionMessage | None
+```
+
+Wait for the next message, or None once the interaction has ended.
+
+Raises when the connection closes before `interaction_ended`: the
+interaction does not reconnect, and a quiet end would read as a
+finished conversation.
+
+**Returns**
+
+`InteractionMessage | None`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-receive_messages"></a>
+
+### receive_messages()
+
+```python
+receive_messages() -> AsyncIterator[InteractionMessage]
+```
+
+Yield each message of the data channel, until the interaction ends.
+
+An `ice_restart` is yielded like any other message. Moving the
+interaction to a new network path is the caller's to do: aiortc offers
+no ICE restart, so the server ends the interaction about ten seconds
+after it loses the path, and the way to carry on is to resume it.
+docs: omnio/webrtc.mdx#recover-from-a-network-change
+
+**Returns**
+
+`AsyncIterator[InteractionMessage]`
+
+***
+
+<a id="asyncrealtimeinteractionwebrtcsession-handle_messages"></a>
+
+### handle_messages()
+
+```python
+handle_messages(handler: Callable[[InteractionMessage], Awaitable[None]]) -> None
+```
+
+Call `handler` with each message, until the interaction ends.
+
+**Parameters**
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `handler` | `Callable[[InteractionMessage], Awaitable[None]]` | - |
+
+**Returns**
+
+`None`

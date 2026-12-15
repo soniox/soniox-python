@@ -2,6 +2,7 @@
 
 The SDK exposes two clients: `SonioxClient` (sync) and `AsyncSonioxClient` (async). Each client supports:
 
+- Omnio (`client.interactions`, `client.realtime.interactions`) - the real-time interaction model, for voice agents and in-app assistants: a live interaction over WebSocket or WebRTC, with tools, typed text, app events and interruptions
 - STT over REST (`client.stt`) and realtime WebSocket (`client.realtime.stt`)
 - TTS over REST (`client.tts`) and realtime WebSocket (`client.realtime.tts`)
 - voice cloning (`client.voices`) - clone a voice from a reference clip and use it in TTS
@@ -19,6 +20,14 @@ uv add soniox
 export SONIOX_API_KEY=<your-key>
 ```
 
+The WebRTC transport for Omnio needs one extra dependency, `aiortc`. Everything else in the SDK works without it:
+
+```bash
+pip install "soniox[webrtc]"
+# or if using uv
+uv add "soniox[webrtc]"
+```
+
 Get your API key from the [Soniox Console](https://console.soniox.com) and inject it once per shell session. Both clients read `SONIOX_API_KEY` by default, but you can override it per-client if needed.
 
 Every endpoint can come from the environment too, so a client can be pointed at another deployment without touching code. A constructor argument always wins over the variable.
@@ -30,12 +39,39 @@ Every endpoint can come from the environment too, so a client can be pointed at 
 | `SONIOX_WS_URL` | `websocket_base_url` | `wss://stt-rt.soniox.com/transcribe-websocket` |
 | `SONIOX_TTS_API_URL` | `tts_api_base_url` | `https://tts-rt.soniox.com` |
 | `SONIOX_TTS_WS_URL` | `tts_websocket_base_url` | `wss://tts-rt.soniox.com/tts-websocket` |
+| `SONIOX_INTERACTIONS_WS_URL` | `interactions_websocket_base_url` | `wss://interactions-rt.soniox.com/v1/interactions-websocket` |
 
 > **Avoid Python 3.13.6** - it has a regression in `ssl` that hangs realtime STT/TTS (CPython issue [#137583](https://github.com/python/cpython/issues/137583)). Use any other 3.11-3.14.x.
 
-## Quick run (STT + TTS, REST + realtime)
+## Quick run (Omnio, STT + TTS, REST + realtime)
 
-1. **REST STT transcription**: transcribe a local file end-to-end in one call. Full example: [`examples/soniox_client/api_example.py`](https://github.com/soniox/soniox-python/blob/main/examples/soniox_client/api_example.py).
+1. **Omnio interaction**: hold a conversation with Omnio. Full example: [`examples/soniox_client/interactions_example.py`](https://github.com/soniox/soniox-python/blob/main/examples/soniox_client/interactions_example.py).
+
+```python
+from soniox import SonioxClient
+from soniox.types import AgentOutputEnd, AgentOutputText, InteractionConfig
+
+client = SonioxClient()
+config = InteractionConfig(
+    model="omnio-v1",
+    instructions="You are a terse travel clerk. Answer in one short sentence.",
+    voice="Daniel",
+    typing_enabled=True,                      # type to Omnio instead of speaking
+)
+# Omnio needs to know how much of each output the user heard, or it repeats
+# itself after an interruption. With no player to ask, the SDK reports the
+# position from a clock; an app with a speaker calls report_position() instead.
+with client.realtime.interactions.connect(config=config, simulate_playback=True) as session:
+    session.send_user_text("Three days in Ljubljana in May. What should I pack?")
+    for message in session.receive_messages():
+        if isinstance(message, AgentOutputText):
+            print(message.text, end="", flush=True)
+        elif isinstance(message, AgentOutputEnd):
+            break
+client.close()
+```
+
+2. **REST STT transcription**: transcribe a local file end-to-end in one call. Full example: [`examples/soniox_client/api_example.py`](https://github.com/soniox/soniox-python/blob/main/examples/soniox_client/api_example.py).
 
 ```python
 from soniox import SonioxClient
@@ -50,7 +86,7 @@ print(transcript.text)
 client.close()
 ```
 
-2. **REST TTS generation**: convert text to an audio file.
+3. **REST TTS generation**: convert text to an audio file.
 
 ```python
 from soniox import SonioxClient
@@ -108,7 +144,7 @@ client.tts.generate(
 `reduce_silence` shortens the pauses between words and is only accepted by models whose
 `supports_silence_reduction` is `true` in `client.tts_models.list()`.
 
-3. **Realtime STT streaming**: open `client.realtime.stt.connect`, call `session.send_byte_chunk` or `session.send_bytes`, then iterate `session.receive_events()` to render tokens:
+4. **Realtime STT streaming**: open `client.realtime.stt.connect`, call `session.send_byte_chunk` or `session.send_bytes`, then iterate `session.receive_events()` to render tokens:
 
 ```python
 from soniox import SonioxClient
@@ -206,7 +242,7 @@ user will often repeat the agent's words back.
 
 Run the full example at [`examples/soniox_client/agent_text_example.py`](https://github.com/soniox/soniox-python/blob/main/examples/soniox_client/agent_text_example.py) or async version at [`examples/async_soniox_client/agent_text_example.py`](https://github.com/soniox/soniox-python/blob/main/examples/async_soniox_client/agent_text_example.py).
 
-4. **Realtime TTS streaming**: send text chunks and write audio to a file as it arrives.
+5. **Realtime TTS streaming**: send text chunks and write audio to a file as it arrives.
 
 ```python
 from uuid import uuid4

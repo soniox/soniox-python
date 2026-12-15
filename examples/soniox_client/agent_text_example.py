@@ -71,9 +71,7 @@ def main() -> None:
         enable_agent_text_input=True,
     )
     with client.realtime.stt.connect(config=config) as session:
-        threading.Thread(
-            target=stream_caller_audio, args=(session,), name="soniox-caller"
-        ).start()
+        threading.Thread(target=stream_caller_audio, args=(session,), name="soniox-caller").start()
 
         heard = ""
         for event in session.receive_events():

@@ -74,7 +74,7 @@ def test_custom_base_url_is_actually_called() -> None:
         return_value=Response(200, json=mock.model_dump(mode="json"))
     )
     with SonioxClient(api_key=API_KEY, api_base_url="https://custom.example/v9") as c:
-        c.models.list()
+        c.stt_models.list()
     assert route.called
 
 
@@ -87,9 +87,7 @@ def test_custom_base_url_is_actually_called() -> None:
 def test_unparseable_json_body_becomes_generic_api_error(client: SonioxClient) -> None:
     """A JSON body that doesn't match the ApiError schema must not leak a
     raw Pydantic ValidationError out of the SDK."""
-    respx.get(f"{BASE_URL}/files").mock(
-        return_value=Response(500, json={"unexpected": "shape"})
-    )
+    respx.get(f"{BASE_URL}/files").mock(return_value=Response(500, json={"unexpected": "shape"}))
     with pytest.raises(SonioxAPIError, match="Unable to parse API error schema"):
         client.files.list(limit=5)
 
@@ -99,9 +97,7 @@ def test_legacy_error_code_message_payload_is_recognised(client: SonioxClient) -
     """Servers that return the older `{error_code, error_message}` shape are
     still surfaced as a typed error with the message intact."""
     respx.get(f"{BASE_URL}/files").mock(
-        return_value=Response(
-            400, json={"error_code": 400, "error_message": "legacy error path"}
-        )
+        return_value=Response(400, json={"error_code": 400, "error_message": "legacy error path"})
     )
     from soniox.errors import SonioxInvalidRequestError
 
@@ -149,9 +145,7 @@ def test_empty_error_body_falls_back_to_reason_phrase(client: SonioxClient) -> N
 
 @respx.mock
 def test_plain_text_error_body_is_surfaced(client: SonioxClient) -> None:
-    respx.get(f"{BASE_URL}/files").mock(
-        return_value=Response(500, text="upstream exploded")
-    )
+    respx.get(f"{BASE_URL}/files").mock(return_value=Response(500, text="upstream exploded"))
     with pytest.raises(SonioxServerError, match="upstream exploded"):
         client.files.list(limit=5)
 

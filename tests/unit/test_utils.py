@@ -28,7 +28,6 @@ from soniox.utils import (
     throttle_audio_async,
 )
 
-
 # ---------------------------------------------------------------------------
 # stream_audio (sync)
 # ---------------------------------------------------------------------------
@@ -152,9 +151,7 @@ async def test_throttle_audio_async_sleeps_between_chunks() -> None:
 
     data = b"abcd"
     with patch("soniox.utils.asyncio.sleep", side_effect=fake_sleep) as sleep_mock:
-        chunks = await _collect(
-            throttle_audio_async(data, chunk_size_bytes=2, delay_seconds=0.1)
-        )
+        chunks = await _collect(throttle_audio_async(data, chunk_size_bytes=2, delay_seconds=0.1))
     assert chunks == [b"ab", b"cd"]
     assert sleep_mock.call_count == 2
 
@@ -288,9 +285,7 @@ def test_start_audio_thread_runs_in_background_not_caller() -> None:
         ("unknown_format", "bin"),
     ],
 )
-def test_output_file_for_audio_format_picks_extension(
-    audio_format: str, expected_ext: str
-) -> None:
+def test_output_file_for_audio_format_picks_extension(audio_format: str, expected_ext: str) -> None:
     path = output_file_for_audio_format(audio_format, "output")
     assert path == Path(f"output.{expected_ext}")
 

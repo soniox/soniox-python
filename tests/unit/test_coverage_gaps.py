@@ -22,7 +22,6 @@ from soniox.types import TranslationConfig
 from soniox.types.api import CreateTranscriptionPayload
 from tests.helpers import BASE_URL
 
-
 # ---------------------------------------------------------------------------
 # normalize_file - covers every input branch
 # ---------------------------------------------------------------------------
@@ -104,9 +103,7 @@ def test_unknown_4xx_status_falls_back_to_generic_api_error(client: SonioxClient
 @respx.mock
 def test_stt_get_or_none_returns_none_on_404(client: SonioxClient) -> None:
     """Direct sync test for ``stt.get_or_none`` - mirrors the files helper."""
-    respx.get(f"{BASE_URL}/transcriptions/missing").mock(
-        return_value=Response(404, text="")
-    )
+    respx.get(f"{BASE_URL}/transcriptions/missing").mock(return_value=Response(404, text=""))
     assert client.stt.get_or_none("missing") is None
 
 
@@ -136,9 +133,7 @@ def test_translation_config_one_way_requires_target_language() -> None:
 
 
 def test_translation_config_one_way_clears_two_way_fields() -> None:
-    cfg = TranslationConfig(
-        type="one_way", target_language="en", language_a="fr", language_b="de"
-    )
+    cfg = TranslationConfig(type="one_way", target_language="en", language_a="fr", language_b="de")
     assert cfg.language_a is None
     assert cfg.language_b is None
 
@@ -149,9 +144,7 @@ def test_translation_config_two_way_requires_both_languages() -> None:
 
 
 def test_translation_config_two_way_clears_target_language() -> None:
-    cfg = TranslationConfig(
-        type="two_way", language_a="en", language_b="fr", target_language="de"
-    )
+    cfg = TranslationConfig(type="two_way", language_a="en", language_b="fr", target_language="de")
     assert cfg.target_language is None
 
 
@@ -172,3 +165,12 @@ def test_create_transcription_payload_rejects_both_sources() -> None:
 def test_create_transcription_payload_requires_a_source() -> None:
     with pytest.raises(ValidationError, match="Either audio_url or file_id"):
         CreateTranscriptionPayload(model="stt-async-mock")
+
+
+def test_models_namespace_is_a_deprecated_alias_of_stt_models() -> None:
+    client = SonioxClient(api_key="k")
+
+    with pytest.warns(DeprecationWarning, match="stt_models"):
+        models = client.models
+
+    assert models is client.stt_models

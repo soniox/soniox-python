@@ -9,11 +9,24 @@ dependencies = ["httpx>0.25.0", "websockets>=14.0", "pydantic>2"]
 requires-python = ">=3.11"
 authors = [{ name = "Soniox", email = "support@soniox.com" }]
 maintainers = [{ name = "Soniox", email = "support@soniox.com" }]
-description = "The official Python SDK for the Soniox API (STT, REST)"
+description = "The official Python SDK for the Soniox API: the Omnio interaction model, speech-to-text and text-to-speech, realtime and REST"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-keywords = ["soniox", "speech-to-text", "stt", "ai", "sdk"]
+keywords = [
+    "soniox",
+    "omnio",
+    "interaction-model",
+    "voice-agent",
+    "speech-to-text",
+    "stt",
+    "text-to-speech",
+    "tts",
+    "realtime",
+    "webrtc",
+    "ai",
+    "sdk",
+]
 classifiers = [
     "Typing :: Typed",
     "Intended Audience :: Developers",
@@ -37,6 +50,9 @@ Documentation = "https://soniox.com/docs"
 Repository = "https://github.com/soniox/soniox-python"
 
 [project.optional-dependencies]
+# The WebRTC transport of the Interactions API. The WebSocket transport, and
+# every other part of the SDK, needs nothing from here.
+webrtc = ["aiortc>=1.9"]
 dev = [
     "ruff>=0.0.0",
     "ty>=0.0.89",
@@ -89,6 +105,7 @@ asyncio_mode = "auto"
 addopts = "--cov --cov-report=term-missing"
 markers = [
     "live_ws: tests that spin up a real local WebSocket server (slower)",
+    "live_webrtc: tests that run a real local peer connection (slower)",
 ]
 
 [tool.coverage.run]
