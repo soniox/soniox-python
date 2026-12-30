@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from collections.abc import AsyncIterator, Iterable, Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import BinaryIO, cast
 
@@ -109,14 +109,34 @@ async def stream_audio_async(
 async def _async_iter_chunks(handle: BinaryIO, chunk_size: int) -> AsyncIterator[bytes]:
     """Asynchronously read a binary stream in fixed-size chunks."""
     loop = asyncio.get_running_loop()
-    while chunk := await loop.run_in_executor(None, handle.read, chunk_size):
-        yield chunk
+    pending = bytearray()
+    # Await each read separately so cancellation cannot start another blocking read.
+    while chunk := await loop.run_in_executor(None, handle.read, chunk_size - len(pending)):
+        if len(chunk) == chunk_size:
+            yield chunk
+            continue
+        pending.extend(chunk)
+        if len(pending) == chunk_size:
+            yield bytes(pending)
+            pending.clear()
+    if pending:
+        yield bytes(pending)
 
 
-def _iter_chunks(handle: BinaryIO, chunk_size: int) -> Iterable[bytes]:
+def _iter_chunks(handle: BinaryIO, chunk_size: int) -> Iterator[bytes]:
     """Synchronously read a binary stream in fixed-size chunks."""
-    while chunk := handle.read(chunk_size):
-        yield chunk
+    pending = bytearray()
+    while chunk := handle.read(chunk_size - len(pending)):
+        if len(chunk) == chunk_size:
+            yield chunk
+            continue
+        # A short read from a pipe does not necessarily mean EOF.
+        pending.extend(chunk)
+        if len(pending) == chunk_size:
+            yield bytes(pending)
+            pending.clear()
+    if pending:
+        yield bytes(pending)
 
 
 def throttle_audio(

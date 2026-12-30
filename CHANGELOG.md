@@ -61,6 +61,10 @@ Examples:
 
 ## [Unreleased]
 
+### Fixed
+
+- `stream_audio` and `stream_audio_async` now return full-sized chunks until the final chunk even when a stream returns fewer bytes than requested.
+
 ## [2.13.0] - 15 dec 2026
 
 ### Added

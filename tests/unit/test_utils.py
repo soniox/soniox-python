@@ -8,6 +8,7 @@ suite, so they get dedicated coverage here.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import threading
 import time
@@ -51,6 +52,18 @@ def test_stream_audio_from_empty_bytes_yields_nothing() -> None:
 def test_stream_audio_from_stream_chunks_correctly() -> None:
     stream = io.BytesIO(b"abcdefghij")
     assert list(stream_audio(stream, chunk_size_bytes=3)) == [b"abc", b"def", b"ghi", b"j"]
+
+
+class _ShortReadStream(io.BytesIO):
+    """Like a pipe, a read can return fewer bytes than requested before EOF."""
+
+    def read(self, size: int = -1, /) -> bytes:
+        return super().read(min(size, 3) if size >= 0 else 3)
+
+
+def test_stream_audio_combines_short_reads() -> None:
+    stream = _ShortReadStream(b"abcdefghij")
+    assert list(stream_audio(stream, chunk_size_bytes=4)) == [b"abcd", b"efgh", b"ij"]
 
 
 def test_stream_audio_from_path(tmp_path: Path) -> None:
@@ -103,6 +116,41 @@ async def test_stream_audio_async_from_path(tmp_path: Path) -> None:
 async def test_stream_audio_async_from_stream() -> None:
     chunks = await _collect(stream_audio_async(io.BytesIO(b"abcdef"), chunk_size_bytes=2))
     assert chunks == [b"ab", b"cd", b"ef"]
+
+
+async def test_stream_audio_async_combines_short_reads() -> None:
+    stream = _ShortReadStream(b"abcdefghij")
+    chunks = await _collect(stream_audio_async(stream, chunk_size_bytes=4))
+    assert chunks == [b"abcd", b"efgh", b"ij"]
+
+
+def test_stream_audio_async_cancel_stops_after_pending_read() -> None:
+    async def cancel_during_read() -> io.BytesIO:
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        release = threading.Event()
+
+        class BlockingStream(io.BytesIO):
+            def read(self, size: int = -1, /) -> bytes:
+                if self.tell() == 0:
+                    loop.call_soon_threadsafe(started.set)
+                    assert release.wait(timeout=5)
+                return super().read(1)
+
+        stream = BlockingStream(b"abcdefgh")
+        task = asyncio.create_task(_collect(stream_audio_async(stream, chunk_size_bytes=4)))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        finally:
+            release.set()
+        return stream
+
+    # asyncio.run waits for the executor to finish before we inspect the stream.
+    stream = asyncio.run(cancel_during_read())
+    assert stream.tell() == 1
 
 
 async def test_stream_audio_async_rejects_non_positive_chunk_size() -> None:
